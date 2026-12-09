@@ -3,19 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Тайны Тёмного Клинка</title>
+<title>Evil</title>
 <style>
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: #090a10;
-    color: #e7dec8;
+    background: #050508;
+    color: #e6dfd5;
     font-family: system-ui, -apple-system, sans-serif;
     overflow: hidden;
     touch-action: none;
     user-select: none;
   }
   canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at center, rgba(0,0,0,0) 38%, rgba(4,2,6,0.72) 82%, rgba(0,0,0,0.95) 100%);
+    z-index: 1;
+  }
   #hud {
     position: fixed;
     top: 12px;
@@ -26,29 +33,30 @@
     align-items: center;
     gap: 8px;
     pointer-events: none;
-    z-index: 2;
+    z-index: 3;
   }
   .pill {
-    background: rgba(16, 18, 28, 0.85);
-    border: 1px solid rgba(212, 175, 95, 0.35);
+    background: rgba(14, 10, 16, 0.88);
+    border: 1px solid rgba(185, 58, 72, 0.42);
     padding: 8px 12px;
     border-radius: 10px;
-    font-size: 14px;
+    font-size: 13px;
+    letter-spacing: 0.2px;
   }
   #msg {
     position: fixed;
     left: 50%;
-    bottom: 20px;
+    bottom: 18px;
     transform: translateX(-50%);
     width: min(88vw, 560px);
-    background: rgba(15, 17, 27, 0.94);
-    border: 1px solid rgba(212, 175, 95, 0.45);
+    background: rgba(13, 9, 14, 0.95);
+    border: 1px solid rgba(185, 58, 72, 0.5);
     border-radius: 14px;
     padding: 12px 16px;
     font-size: 14px;
-    line-height: 1.4;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-    z-index: 3;
+    line-height: 1.42;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.78);
+    z-index: 4;
   }
   #joyZone {
     position: fixed;
@@ -57,9 +65,9 @@
     width: 124px;
     height: 124px;
     border-radius: 50%;
-    background: rgba(20, 24, 38, 0.68);
-    border: 2px solid rgba(212, 175, 95, 0.42);
-    z-index: 4;
+    background: rgba(18, 12, 20, 0.72);
+    border: 2px solid rgba(196, 66, 80, 0.48);
+    z-index: 5;
     touch-action: none;
   }
   #joyKnob {
@@ -71,9 +79,9 @@
     margin-left: -26px;
     margin-top: -26px;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #f5d382, #b8862d);
-    border: 2px solid rgba(255, 244, 210, 0.75);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    background: radial-gradient(circle at 35% 35%, #e86b78, #781d29);
+    border: 2px solid rgba(255, 210, 215, 0.65);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
     pointer-events: none;
     transition: transform 0.04s linear;
   }
@@ -81,16 +89,16 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(5, 6, 10, 0.82);
+    background: rgba(4, 3, 6, 0.86);
     align-items: center;
     justify-content: center;
-    z-index: 6;
+    z-index: 7;
     padding: 16px;
   }
   .card {
     width: min(94vw, 400px);
-    background: #131622;
-    border: 1px solid rgba(212, 175, 95, 0.5);
+    background: #140f17;
+    border: 1px solid rgba(196, 66, 80, 0.55);
     border-radius: 16px;
     padding: 18px;
     text-align: center;
@@ -106,9 +114,9 @@
     height: 68px;
     font-size: 28px;
     border-radius: 12px;
-    border: 1px solid rgba(212, 175, 95, 0.45);
-    background: #1c2133;
-    color: #f3dfb0;
+    border: 1px solid rgba(196, 66, 80, 0.5);
+    background: #211724;
+    color: #f5e6e8;
   }
   .row-btns {
     display: flex;
@@ -122,13 +130,13 @@
     border: none;
     font-size: 14px;
     font-weight: 600;
-    background: #c99b42;
-    color: #111;
+    background: #b83242;
+    color: #fff;
   }
   .secondary-btn {
     padding: 10px 14px;
     border-radius: 10px;
-    border: 1px solid rgba(255,255,255,0.2);
+    border: 1px solid rgba(255,255,255,0.22);
     background: transparent;
     color: #ddd;
     font-size: 14px;
@@ -136,9 +144,10 @@
 </style>
 </head>
 <body>
+<div id="vignette"></div>
 <div id="hud">
-  <div class="pill" id="roomTitle">Зал теней</div>
-  <div class="pill">Улики: <span id="cluesCount">0</span>/2 · Тайна: <span id="mysteryStatus">закрыта</span></div>
+  <div class="pill" id="roomTitle">EVIL · Тёмный коридор</div>
+  <div class="pill">Силы: <span id="hpCount">3</span> · Улики: <span id="cluesCount">0</span>/2 · Выход: <span id="mysteryStatus">закрыт</span></div>
 </div>
 <canvas id="game"></canvas>
 
@@ -146,21 +155,21 @@
   <div id="joyKnob"></div>
 </div>
 
-<div id="msg">Веди джойстиком слева или тапай по объектам и полу. Подходи к знакам и проходам, чтобы разгадать шифр.</div>
+<div id="msg">EVIL: Не попадайся Тьме. Ищи записки, разгадай шифр врат и выберись из проклятого места.</div>
 
 <div id="puzzleModal">
   <div class="card">
-    <h3 style="margin:0 0 6px;">Древний замок</h3>
-    <div style="font-size:13px;color:#b8b09c;">Нажимай на символы, чтобы подобрать правильный шифр.</div>
+    <h3 style="margin:0 0 6px;">Кровавый замок врат</h3>
+    <div style="font-size:13px;color:#c7b8bc;">Выставь символы из записок, чтобы сорвать печать.</div>
     <div class="slots">
       <button class="slot-btn" data-idx="0">☀</button>
       <button class="slot-btn" data-idx="1">☀</button>
       <button class="slot-btn" data-idx="2">☀</button>
     </div>
-    <div id="puzzleHint" style="font-size:13px;color:#e3be72;min-height:18px;"></div>
+    <div id="puzzleHint" style="font-size:13px;color:#eb7a88;min-height:18px;"></div>
     <div class="row-btns">
-      <button class="action-btn" id="checkCode">Открыть</button>
-      <button class="secondary-btn" id="closeModal">Отойти</button>
+      <button class="action-btn" id="checkCode">Сорвать печать</button>
+      <button class="secondary-btn" id="closeModal">Отступить</button>
     </div>
   </div>
 </div>
@@ -170,6 +179,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const msgEl = document.getElementById('msg');
 const roomTitleEl = document.getElementById('roomTitle');
+const hpCountEl = document.getElementById('hpCount');
 const cluesCountEl = document.getElementById('cluesCount');
 const mysteryStatusEl = document.getElementById('mysteryStatus');
 const modal = document.getElementById('puzzleModal');
@@ -184,8 +194,7 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
-// Пиксель-арт героя по твоему рисунку
-// 1 - белый капюшон/плащ, 2 - кожа, 3 - борода/волосы, 4 - желтый шарф, 5 - черный костюм, 6 - коричневые сапоги
+// Пиксель-арт героя
 const HERO_SPRITE = [
   "............111111..............",
   "...........11111111.............",
@@ -229,7 +238,9 @@ const symbols = ['☀', '☾', '★', '⚔'];
 const secret = ['☾', '★', '☀'];
 let code = [0, 0, 0];
 let solved = false;
-const clues = { scroll1: false, scroll2: false };
+let hp = 3;
+let invulnTimer = 0;
+const clues = { note1: false, note2: false };
 let doorPromptBlocked = false;
 let lastAutoTriggeredId = null;
 
@@ -238,10 +249,17 @@ const player = {
   y: canvas.height * 0.5,
   tx: canvas.width * 0.5,
   ty: canvas.height * 0.5,
-  speed: 4.3,
+  speed: 4.4,
   flip: false,
   moving: false,
   walkPhase: 0
+};
+
+const stalker = {
+  x: canvas.width * 0.2,
+  y: canvas.height * 0.25,
+  speed: 1.55,
+  pulse: 0
 };
 
 const joy = {
@@ -307,44 +325,65 @@ function releaseJoy(e) {
 joyZone.addEventListener('pointerup', releaseJoy);
 joyZone.addEventListener('pointercancel', releaseJoy);
 
-let currentRoom = 'hall';
+let currentRoom = 'corridor';
 
 const rooms = {
-  hall: {
-    name: 'Зал теней',
-    bg: '#111422',
+  corridor: {
+    name: 'EVIL · Тёмный коридор',
+    bg: '#0c0910',
+    stalkerSpeed: 1.5,
     hotspots: [
       {
-        id: 'scroll1', x: 0.24, y: 0.36, color: '#e5b85c', label: 'Свиток I',
-        text: 'На обгоревшем свитке выведено: «Первый знак — ночной спутник, глядящий в воду».'
+        id: 'note1', x: 0.24, y: 0.35, color: '#d45363', label: 'Записка I',
+        text: 'Нацарапано ногтями: «Первой взывает ночная луна над чёрной водой».'
       },
       {
-        id: 'door', x: 0.78, y: 0.42, color: '#c45c6a', label: 'Врата Архива',
-        text: 'Массивные врата с тремя резными гнездами. Подойди и нажми на них, чтобы ввести шифр.'
+        id: 'door', x: 0.78, y: 0.42, color: '#e03e52', label: 'Врата Тьмы',
+        text: 'Окованные железом врата. Подойди ближе, чтобы попытаться сорвать печать.'
       },
       {
-        id: 'toArchive', x: 0.5, y: 0.78, color: '#58b89c', label: 'Проход в Архив',
-        target: 'archive', text: 'Ты переходишь в северный Архив.'
+        id: 'toBasement', x: 0.5, y: 0.78, color: '#9c56b8', label: 'Люк в Подвал',
+        target: 'basement', text: 'Ты спускаешься в сырой Подвал ритуалов. Шаги в темноте становятся громче...'
       }
     ]
   },
-  archive: {
-    name: 'Северный Архив',
-    bg: '#101b1f',
+  basement: {
+    name: 'EVIL · Подвал ритуалов',
+    bg: '#090d10',
+    stalkerSpeed: 1.95,
     hotspots: [
       {
-        id: 'scroll2', x: 0.72, y: 0.35, color: '#e5b85c', label: 'Свиток II',
-        text: 'Фрагмент хроники гласит: «Второй — путеводный свет в небе, а третий — тот, что будит рассвет».'
+        id: 'note2', x: 0.72, y: 0.35, color: '#d45363', label: 'Записка II',
+        text: 'Кровью выведено: «Второй горит путеводная звезда, третьим — просыпается солнце».'
       },
       {
-        id: 'backHall', x: 0.5, y: 0.78, color: '#7c6cf0', label: 'Назад в Зал теней',
-        target: 'hall', text: 'Ты возвращаешься в Зал теней.'
+        id: 'backCorridor', x: 0.5, y: 0.78, color: '#9c56b8', label: 'Наверх в Коридор',
+        target: 'corridor', text: 'Ты поднимаешься обратно в Тёмный коридор.'
       }
     ]
   }
 };
 
 let activeSpot = null;
+
+function resetRun(reasonText) {
+  hp = 3;
+  clues.note1 = false;
+  clues.note2 = false;
+  solved = false;
+  code = [0, 0, 0];
+  document.querySelectorAll('.slot-btn').forEach((b) => { b.textContent = symbols[0]; });
+  currentRoom = 'corridor';
+  player.x = canvas.width * 0.5;
+  player.y = canvas.height * 0.5;
+  player.tx = player.x;
+  player.ty = player.y;
+  stalker.x = canvas.width * 0.16;
+  stalker.y = canvas.height * 0.22;
+  invulnTimer = 60;
+  msgEl.textContent = reasonText;
+  updateHud();
+}
 
 function drawHero(ctx, px, py, flip, moving, phase) {
   const pixelSize = 2;
@@ -355,7 +394,7 @@ function drawHero(ctx, px, py, flip, moving, phase) {
 
   ctx.beginPath();
   ctx.ellipse(px, py + 34, moving ? 16 : 14, 5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.fill();
 
   for (let r = 0; r < HERO_SPRITE.length; r++) {
@@ -384,10 +423,36 @@ function drawHero(ctx, px, py, flip, moving, phase) {
   }
 }
 
+function drawStalker(ctx, sx, sy, pulse) {
+  const r = 20 + Math.sin(pulse) * 3;
+  const grad = ctx.createRadialGradient(sx, sy, 3, sx, sy, r + 14);
+  grad.addColorStop(0, 'rgba(195, 28, 52, 0.85)');
+  grad.addColorStop(0.55, 'rgba(42, 6, 14, 0.75)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.beginPath();
+  ctx.arc(sx, sy, r + 14, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(sx, sy, r * 0.65, 0, Math.PI * 2);
+  ctx.fillStyle = '#090306';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(225, 45, 70, 0.75)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Два жутких глаза в темноте
+  ctx.fillStyle = '#ff3b54';
+  ctx.fillRect(sx - 6, sy - 3, 3, 3);
+  ctx.fillRect(sx + 3, sy - 3, 3, 3);
+}
+
 function updateHud() {
-  const count = Number(clues.scroll1) + Number(clues.scroll2);
+  const count = Number(clues.note1) + Number(clues.note2);
+  hpCountEl.textContent = hp;
   cluesCountEl.textContent = count;
-  mysteryStatusEl.textContent = solved ? 'разгадана' : 'закрыта';
+  mysteryStatusEl.textContent = solved ? 'открыт' : 'закрыт';
   roomTitleEl.textContent = rooms[currentRoom].name;
 }
 
@@ -399,14 +464,14 @@ function openDoorModal() {
 }
 
 function interactWithSpot(spot, fromProximity = false) {
-  if (spot.id === 'scroll1') {
-    if (!clues.scroll1 || !fromProximity) {
-      clues.scroll1 = true;
+  if (spot.id === 'note1') {
+    if (!clues.note1 || !fromProximity) {
+      clues.note1 = true;
       msgEl.textContent = spot.text;
     }
-  } else if (spot.id === 'scroll2') {
-    if (!clues.scroll2 || !fromProximity) {
-      clues.scroll2 = true;
+  } else if (spot.id === 'note2') {
+    if (!clues.note2 || !fromProximity) {
+      clues.note2 = true;
       msgEl.textContent = spot.text;
     }
   } else if (spot.target) {
@@ -418,10 +483,12 @@ function interactWithSpot(spot, fromProximity = false) {
     player.y = canvas.height * 0.48;
     player.tx = player.x;
     player.ty = player.y;
+    stalker.x = canvas.width * 0.18;
+    stalker.y = canvas.height * 0.25;
     msgEl.textContent = spot.text;
   } else if (spot.id === 'door') {
     if (solved) {
-      msgEl.textContent = 'Врата распахнуты! За ними открывается путь к древнему святилищу — первая тайна мира разгадана.';
+      msgEl.textContent = 'Печать сорвана! Врата распахнуты — ты вырвался из кошмара EVIL.';
     } else if (!fromProximity || !doorPromptBlocked) {
       openDoorModal();
     }
@@ -477,10 +544,10 @@ document.getElementById('checkCode').addEventListener('click', () => {
     solved = true;
     doorPromptBlocked = false;
     modal.style.display = 'none';
-    msgEl.textContent = 'Щёлкнул древний механизм! Врата Архива открылись — тайна разгадана.';
+    msgEl.textContent = 'Кровавый замок щёлкнул! Врата Тьмы открыты — ты разгадал тайну EVIL.';
     updateHud();
   } else {
-    puzzleHint.textContent = 'Символы тускло мигнули. Проверь подсказки в свитках.';
+    puzzleHint.textContent = 'Печать обожгла холодом. Сверься с записками в комнатах.';
   }
 });
 
@@ -505,7 +572,7 @@ function checkProximityTriggers() {
           lastAutoTriggeredId = 'door';
           interactWithSpot(s, true);
         }
-      } else if (s.id === 'scroll1' || s.id === 'scroll2') {
+      } else if (s.id === 'note1' || s.id === 'note2') {
         if (lastAutoTriggeredId !== s.id) {
           lastAutoTriggeredId = s.id;
           interactWithSpot(s, true);
@@ -530,8 +597,8 @@ function loop() {
   ctx.fillStyle = room.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Сетка пола
-  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  // Тусклая сетка пола
+  ctx.strokeStyle = 'rgba(255,255,255,0.025)';
   ctx.lineWidth = 1;
   for (let x = 0; x < canvas.width; x += 48) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
@@ -540,7 +607,7 @@ function loop() {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
   }
 
-  // Точки интереса
+  // Интерактивные точки
   for (const s of room.hotspots) {
     const sx = s.x * canvas.width;
     const sy = s.y * canvas.height;
@@ -550,19 +617,19 @@ function loop() {
 
     ctx.beginPath();
     ctx.arc(sx, sy, isNear ? 26 : 22, 0, Math.PI * 2);
-    ctx.fillStyle = color + (isNear ? '55' : '33');
+    ctx.fillStyle = color + (isNear ? '55' : '30');
     ctx.fill();
     ctx.lineWidth = isNear ? 3 : 2;
     ctx.strokeStyle = color;
     ctx.stroke();
 
-    ctx.fillStyle = '#f2ead7';
+    ctx.fillStyle = '#ede3e5';
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(s.label, sx, sy + 38);
   }
 
-  // Движение через джойстик или тап
+  // Движение героя
   player.moving = false;
   if (modal.style.display !== 'flex') {
     if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
@@ -604,6 +671,32 @@ function loop() {
     player.walkPhase = 0;
   }
 
+  // Преследование Тьмы (когда не открыто модальное окно замка)
+  stalker.pulse += 0.08;
+  if (modal.style.display !== 'flex') {
+    const sdx = player.x - stalker.x;
+    const sdy = player.y - stalker.y;
+    const sdist = Math.hypot(sdx, sdy) || 1;
+    stalker.x += (sdx / sdist) * room.stalkerSpeed;
+    stalker.y += (sdy / sdist) * room.stalkerSpeed;
+
+    if (invulnTimer > 0) {
+      invulnTimer--;
+    } else if (sdist < 30) {
+      hp -= 1;
+      invulnTimer = 75;
+      updateHud();
+      if (hp <= 0) {
+        resetRun('Тьма поглотила тебя в EVIL... Попытка начата заново.');
+      } else {
+        stalker.x = canvas.width * 0.14;
+        stalker.y = canvas.height * 0.2;
+        msgEl.textContent = `Тьма коснулась тебя! Осталось сил: ${hp}. Беги и ищи разгадку!`;
+      }
+    }
+  }
+
+  drawStalker(ctx, stalker.x, stalker.y, stalker.pulse);
   drawHero(ctx, player.x, player.y, player.flip, player.moving, player.walkPhase);
 
   requestAnimationFrame(loop);
