@@ -40,15 +40,42 @@
     left: 50%;
     bottom: 20px;
     transform: translateX(-50%);
-    width: min(92vw, 620px);
+    width: min(88vw, 560px);
     background: rgba(15, 17, 27, 0.94);
     border: 1px solid rgba(212, 175, 95, 0.45);
     border-radius: 14px;
-    padding: 14px 16px;
-    font-size: 15px;
-    line-height: 1.45;
+    padding: 12px 16px;
+    font-size: 14px;
+    line-height: 1.4;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
     z-index: 3;
+  }
+  #joyZone {
+    position: fixed;
+    left: 24px;
+    bottom: 96px;
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    background: rgba(20, 24, 38, 0.68);
+    border: 2px solid rgba(212, 175, 95, 0.42);
+    z-index: 4;
+    touch-action: none;
+  }
+  #joyKnob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin-left: -26px;
+    margin-top: -26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f5d382, #b8862d);
+    border: 2px solid rgba(255, 244, 210, 0.75);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    transition: transform 0.04s linear;
   }
   #puzzleModal {
     display: none;
@@ -57,7 +84,7 @@
     background: rgba(5, 6, 10, 0.82);
     align-items: center;
     justify-content: center;
-    z-index: 5;
+    z-index: 6;
     padding: 16px;
   }
   .card {
@@ -114,7 +141,12 @@
   <div class="pill">Улики: <span id="cluesCount">0</span>/2 · Тайна: <span id="mysteryStatus">закрыта</span></div>
 </div>
 <canvas id="game"></canvas>
-<div id="msg">Тапай по полу, чтобы идти. Подходи к светящимся знакам и проходам, чтобы исследовать мир и разгадать шифр.</div>
+
+<div id="joyZone">
+  <div id="joyKnob"></div>
+</div>
+
+<div id="msg">Веди джойстиком слева или тапай по объектам и полу. Подходи к знакам и проходам, чтобы разгадать шифр.</div>
 
 <div id="puzzleModal">
   <div class="card">
@@ -142,6 +174,8 @@ const cluesCountEl = document.getElementById('cluesCount');
 const mysteryStatusEl = document.getElementById('mysteryStatus');
 const modal = document.getElementById('puzzleModal');
 const puzzleHint = document.getElementById('puzzleHint');
+const joyZone = document.getElementById('joyZone');
+const joyKnob = document.getElementById('joyKnob');
 
 function resize() {
   canvas.width = window.innerWidth;
@@ -150,8 +184,8 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
-// Пиксель-арт героя 32x32 по твоей картинке
-// 0 - пусто, 1 - белый капюшон/плащ, 2 - кожа, 3 - борода (коричневый), 4 - желтый шарф, 5 - черный жилет, 6 - коричневые ботинки
+// Пиксель-арт героя по твоему рисунку
+// 1 - белый капюшон/плащ, 2 - кожа, 3 - борода/волосы, 4 - желтый шарф, 5 - черный костюм, 6 - коричневые сапоги
 const HERO_SPRITE = [
   "............111111..............",
   "...........11111111.............",
@@ -183,12 +217,12 @@ const HERO_SPRITE = [
 ];
 
 const colors = {
-  '1': '#ffffff', // Капюшон и плащ
-  '2': '#f0a35e', // Кожа
-  '3': '#8a5c32', // Борода
-  '4': '#fcd43d', // Шарф
-  '5': '#0d0d0d', // Костюм
-  '6': '#8f5625'  // Ботинки
+  '1': '#ffffff',
+  '2': '#f0a35e',
+  '3': '#8a5c32',
+  '4': '#fcd43d',
+  '5': '#0d0d0d',
+  '6': '#8f5625'
 };
 
 const symbols = ['☀', '☾', '★', '⚔'];
@@ -199,14 +233,71 @@ const clues = { scroll1: false, scroll2: false };
 
 const player = {
   x: canvas.width * 0.5,
-  y: canvas.height * 0.55,
+  y: canvas.height * 0.5,
   tx: canvas.width * 0.5,
-  ty: canvas.height * 0.55,
-  speed: 4.2,
-  flip: false, // Направление взгляда
-  width: 52,
-  height: 58
+  ty: canvas.height * 0.5,
+  speed: 4.3,
+  flip: false,
+  moving: false,
+  walkPhase: 0
 };
+
+const joy = {
+  active: false,
+  pointerId: null,
+  dx: 0,
+  dy: 0,
+  maxRadius: 36
+};
+
+function setKnob(dx, dy) {
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+joyZone.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  joy.active = true;
+  joy.pointerId = e.pointerId;
+  joyZone.setPointerCapture(e.pointerId);
+  activeSpot = null;
+  updateJoy(e);
+});
+
+function updateJoy(e) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let vx = e.clientX - cx;
+  let vy = e.clientY - cy;
+  const dist = Math.hypot(vx, vy);
+  if (dist > joy.maxRadius) {
+    vx = (vx / dist) * joy.maxRadius;
+    vy = (vy / dist) * joy.maxRadius;
+  }
+  joy.dx = vx / joy.maxRadius;
+  joy.dy = vy / joy.maxRadius;
+  setKnob(vx, vy);
+}
+
+joyZone.addEventListener('pointermove', (e) => {
+  if (!joy.active || e.pointerId !== joy.pointerId) return;
+  e.stopPropagation();
+  updateJoy(e);
+});
+
+function releaseJoy(e) {
+  if (!joy.active || (e && e.pointerId !== joy.pointerId)) return;
+  joy.active = false;
+  joy.pointerId = null;
+  joy.dx = 0;
+  joy.dy = 0;
+  setKnob(0, 0);
+  player.tx = player.x;
+  player.ty = player.y;
+}
+
+joyZone.addEventListener('pointerup', releaseJoy);
+joyZone.addEventListener('pointercancel', releaseJoy);
 
 let currentRoom = 'hall';
 
@@ -214,18 +305,17 @@ const rooms = {
   hall: {
     name: 'Зал теней',
     bg: '#111422',
-    accent: '#7c6cf0',
     hotspots: [
       {
-        id: 'scroll1', x: 0.25, y: 0.36, color: '#e5b85c', label: 'Свиток I',
+        id: 'scroll1', x: 0.24, y: 0.36, color: '#e5b85c', label: 'Свиток I',
         text: 'На обгоревшем свитке выведено: «Первый знак — ночной спутник, глядящий в воду».'
       },
       {
         id: 'door', x: 0.78, y: 0.42, color: '#c45c6a', label: 'Врата Архива',
-        text: 'Массивные врата с тремя резными гнездами. Нажми на них снова, когда будешь готов ввести шифр.'
+        text: 'Массивные врата с тремя резными гнездами. Подойди и нажми на них, чтобы ввести шифр.'
       },
       {
-        id: 'toArchive', x: 0.5, y: 0.82, color: '#58b89c', label: 'Проход в Архив',
+        id: 'toArchive', x: 0.5, y: 0.78, color: '#58b89c', label: 'Проход в Архив',
         target: 'archive', text: 'Ты переходишь в северный Архив.'
       }
     ]
@@ -233,14 +323,13 @@ const rooms = {
   archive: {
     name: 'Северный Архив',
     bg: '#101b1f',
-    accent: '#48a9a6',
     hotspots: [
       {
         id: 'scroll2', x: 0.72, y: 0.35, color: '#e5b85c', label: 'Свиток II',
         text: 'Фрагмент хроники гласит: «Второй — путеводный свет в небе, а третий — тот, что будит рассвет».'
       },
       {
-        id: 'backHall', x: 0.5, y: 0.82, color: '#7c6cf0', label: 'Назад в Зал теней',
+        id: 'backHall', x: 0.5, y: 0.78, color: '#7c6cf0', label: 'Назад в Зал теней',
         target: 'hall', text: 'Ты возвращаешься в Зал теней.'
       }
     ]
@@ -249,19 +338,42 @@ const rooms = {
 
 let activeSpot = null;
 
-function drawHero(ctx, px, py, flip) {
+function drawHero(ctx, px, py, flip, moving, phase) {
   const pixelSize = 2;
-  const startX = px - (16 * pixelSize);
-  const startY = py - (20 * pixelSize);
+  const bob = moving ? Math.abs(Math.sin(phase)) * -4 : 0;
+  const strideX = moving ? Math.sin(phase) * 2.5 : 0;
+  const startX = px - (16 * pixelSize) + strideX;
+  const startY = py - (20 * pixelSize) + bob;
+
+  // Тень под ногами
+  ctx.beginPath();
+  ctx.ellipse(px, py + 34, moving ? 16 : 14, 5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fill();
 
   for (let r = 0; r < HERO_SPRITE.length; r++) {
     const row = HERO_SPRITE[r];
     for (let c = 0; c < row.length; c++) {
       const char = row[c];
       if (char !== '.') {
+        let shiftX = 0;
+        // Лёгкое движение хвоста капюшона/плаща при ходьбе
+        if (moving && char === '1' && c < 13 && r >= 11 && r <= 17) {
+          shiftX = Math.cos(phase) * 1.5;
+        }
+        // Шаг ног внизу
+        let shiftY = 0;
+        if (moving && char === '6') {
+          shiftY = Math.sin(phase * 2) * 1.5;
+        }
         ctx.fillStyle = colors[char];
         const colIdx = flip ? (31 - c) : c;
-        ctx.fillRect(startX + colIdx * pixelSize, startY + r * pixelSize, pixelSize, pixelSize);
+        ctx.fillRect(
+          startX + colIdx * pixelSize + shiftX,
+          startY + r * pixelSize + shiftY,
+          pixelSize,
+          pixelSize
+        );
       }
     }
   }
@@ -284,7 +396,7 @@ function interactWithSpot(spot) {
   } else if (spot.target) {
     currentRoom = spot.target;
     player.x = canvas.width * 0.5;
-    player.y = canvas.height * 0.55;
+    player.y = canvas.height * 0.48;
     player.tx = player.x;
     player.ty = player.y;
     msgEl.textContent = spot.text;
@@ -300,7 +412,7 @@ function interactWithSpot(spot) {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (modal.style.display === 'flex') return;
+  if (modal.style.display === 'flex' || joy.active) return;
   const rect = canvas.getBoundingClientRect();
   const px = e.clientX - rect.left;
   const py = e.clientY - rect.top;
@@ -309,8 +421,8 @@ canvas.addEventListener('pointerdown', (e) => {
   for (const s of spots) {
     const sx = s.x * canvas.width;
     const sy = s.y * canvas.height;
-    if (Math.hypot(px - sx, py - sy) < 42) {
-      if (Math.hypot(player.x - sx, player.y - sy) < 75) {
+    if (Math.hypot(px - sx, py - sy) < 44) {
+      if (Math.hypot(player.x - sx, player.y - sy) < 82) {
         interactWithSpot(s);
         return;
       } else {
@@ -373,12 +485,13 @@ function loop() {
     const sy = s.y * canvas.height;
     const isUnlockedDoor = s.id === 'door' && solved;
     const color = isUnlockedDoor ? '#5bd68a' : s.color;
+    const isNear = Math.hypot(player.x - sx, player.y - sy) < 82;
 
     ctx.beginPath();
-    ctx.arc(sx, sy, 22, 0, Math.PI * 2);
-    ctx.fillStyle = color + '33';
+    ctx.arc(sx, sy, isNear ? 26 : 22, 0, Math.PI * 2);
+    ctx.fillStyle = color + (isNear ? '55' : '33');
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = isNear ? 3 : 2;
     ctx.strokeStyle = color;
     ctx.stroke();
 
@@ -388,24 +501,45 @@ function loop() {
     ctx.fillText(s.label, sx, sy + 38);
   }
 
-  // Движение героя
-  const dx = player.tx - player.x;
-  const dy = player.ty - player.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist > 2) {
-    player.x += (dx / dist) * Math.min(player.speed, dist);
-    player.y += (dy / dist) * Math.min(player.speed, dist);
-    if (Math.abs(dx) > 1) {
-      player.flip = dx < 0;
+  // Движение через джойстик или тап
+  player.moving = false;
+  if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
+    const mag = Math.min(1, Math.hypot(joy.dx, joy.dy));
+    const nx = joy.dx / (Math.hypot(joy.dx, joy.dy) || 1);
+    const ny = joy.dy / (Math.hypot(joy.dx, joy.dy) || 1);
+    player.x = Math.max(28, Math.min(canvas.width - 28, player.x + nx * player.speed * mag));
+    player.y = Math.max(64, Math.min(canvas.height - 105, player.y + ny * player.speed * mag));
+    player.tx = player.x;
+    player.ty = player.y;
+    player.moving = true;
+    if (Math.abs(nx) > 0.12) {
+      player.flip = nx < 0;
     }
-  } else if (activeSpot) {
-    const spotToOpen = activeSpot;
-    activeSpot = null;
-    interactWithSpot(spotToOpen);
+  } else {
+    const dx = player.tx - player.x;
+    const dy = player.ty - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 2) {
+      player.x += (dx / dist) * Math.min(player.speed, dist);
+      player.y += (dy / dist) * Math.min(player.speed, dist);
+      player.moving = true;
+      if (Math.abs(dx) > 1) {
+        player.flip = dx < 0;
+      }
+    } else if (activeSpot) {
+      const spotToOpen = activeSpot;
+      activeSpot = null;
+      interactWithSpot(spotToOpen);
+    }
   }
 
-  // Отрисовка героя
-  drawHero(ctx, player.x, player.y, player.flip);
+  if (player.moving) {
+    player.walkPhase += 0.22;
+  } else {
+    player.walkPhase = 0;
+  }
+
+  drawHero(ctx, player.x, player.y, player.flip, player.moving, player.walkPhase);
 
   requestAnimationFrame(loop);
 }
@@ -415,3 +549,4 @@ loop();
 </script>
 </body>
 </html>
+
