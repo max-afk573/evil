@@ -3,70 +3,356 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>The Blade of Darkness</title>
+<title>Тайны Тёмного Клинка</title>
 <style>
-  body { margin: 0; background: #0d0d12; color: #e0d8c3; font-family: sans-serif; overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; }
-  canvas { display: block; background: radial-gradient(circle, #1c1a27 0%, #09090d 100%); }
-  #ui { position: absolute; top: 15px; font-size: 20px; font-weight: bold; pointer-events: none; text-shadow: 0 0 8px #000; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #090a10;
+    color: #e7dec8;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .pill {
+    background: rgba(16, 18, 28, 0.85);
+    border: 1px solid rgba(212, 175, 95, 0.35);
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  #msg {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    width: min(92vw, 620px);
+    background: rgba(15, 17, 27, 0.94);
+    border: 1px solid rgba(212, 175, 95, 0.45);
+    border-radius: 14px;
+    padding: 14px 16px;
+    font-size: 15px;
+    line-height: 1.45;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    z-index: 3;
+  }
+  #puzzleModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 10, 0.82);
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+    padding: 16px;
+  }
+  .card {
+    width: min(94vw, 400px);
+    background: #131622;
+    border: 1px solid rgba(212, 175, 95, 0.5);
+    border-radius: 16px;
+    padding: 18px;
+    text-align: center;
+  }
+  .slots {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 14px 0;
+  }
+  .slot-btn {
+    width: 68px;
+    height: 68px;
+    font-size: 28px;
+    border-radius: 12px;
+    border: 1px solid rgba(212, 175, 95, 0.45);
+    background: #1c2133;
+    color: #f3dfb0;
+  }
+  .row-btns {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .action-btn {
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    background: #c99b42;
+    color: #111;
+  }
+  .secondary-btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: transparent;
+    color: #ddd;
+    font-size: 14px;
+  }
 </style>
 </head>
 <body>
-<div id="ui">Очки: <span id="score">0</span> | HP: <span id="hp">3</span></div>
+<div id="hud">
+  <div class="pill" id="roomTitle">Зал теней</div>
+  <div class="pill">Улики: <span id="cluesCount">0</span>/2 · Тайна: <span id="mysteryStatus">закрыта</span></div>
+</div>
 <canvas id="game"></canvas>
+<div id="msg">Тапай по полу, чтобы идти. Подходи к светящимся знакам и проходам, чтобы исследовать мир и разгадать шифр.</div>
+
+<div id="puzzleModal">
+  <div class="card">
+    <h3 style="margin:0 0 6px;">Древний замок</h3>
+    <div style="font-size:13px;color:#b8b09c;">Нажимай на символы, чтобы подобрать правильный шифр.</div>
+    <div class="slots">
+      <button class="slot-btn" data-idx="0">☀</button>
+      <button class="slot-btn" data-idx="1">☀</button>
+      <button class="slot-btn" data-idx="2">☀</button>
+    </div>
+    <div id="puzzleHint" style="font-size:13px;color:#e3be72;min-height:18px;"></div>
+    <div class="row-btns">
+      <button class="action-btn" id="checkCode">Открыть</button>
+      <button class="secondary-btn" id="closeModal">Отойти</button>
+    </div>
+  </div>
+</div>
+
 <script>
-const c = document.getElementById('game'), ctx = c.getContext('2d');
-c.width = window.innerWidth; c.height = window.innerHeight;
-let score = 0, hp = 3, slash = 0, enemies = [], over = false;
-const p = { x: c.width / 2, y: c.height / 2, r: 22 };
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const msgEl = document.getElementById('msg');
+const roomTitleEl = document.getElementById('roomTitle');
+const cluesCountEl = document.getElementById('cluesCount');
+const mysteryStatusEl = document.getElementById('mysteryStatus');
+const modal = document.getElementById('puzzleModal');
+const puzzleHint = document.getElementById('puzzleHint');
 
-function spawn() {
-  if (over) return;
-  const a = Math.random() * Math.PI * 2, d = Math.max(c.width, c.height) / 2 + 40;
-  enemies.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, s: 1.5 + score * 0.05 });
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
 }
-setInterval(spawn, 1100);
+resize();
+window.addEventListener('resize', resize);
 
-c.addEventListener('pointerdown', e => {
-  if (over) { location.reload(); return; }
-  slash = 10;
-  enemies = enemies.filter(en => {
-    const dist = Math.hypot(en.x - p.x, en.y - p.y);
-    if (dist < 115) { score++; document.getElementById('score').textContent = score; return false; }
-    return true;
+const symbols = ['☀', '☾', '★', '⚔'];
+const secret = ['☾', '★', '☀']; // Луна, Звезда, Солнце
+let code = [0, 0, 0];
+let solved = false;
+const clues = { scroll1: false, scroll2: false };
+
+const player = {
+  x: canvas.width * 0.5,
+  y: canvas.height * 0.55,
+  tx: canvas.width * 0.5,
+  ty: canvas.height * 0.55,
+  speed: 4.2,
+  r: 16
+};
+
+let currentRoom = 'hall';
+
+const rooms = {
+  hall: {
+    name: 'Зал теней',
+    bg: '#111422',
+    accent: '#7c6cf0',
+    hotspots: [
+      {
+        id: 'scroll1', x: 0.25, y: 0.36, color: '#e5b85c', label: 'Свиток I',
+        text: 'На обгоревшем свитке выведено: «Первый знак — ночной спутник, глядящий в воду».'
+      },
+      {
+        id: 'door', x: 0.78, y: 0.42, color: '#c45c6a', label: 'Врата Архива',
+        text: 'Массивные врата с тремя резными гнездами. Нажми на них снова, когда будешь готов ввести шифр.'
+      },
+      {
+        id: 'toArchive', x: 0.5, y: 0.82, color: '#58b89c', label: 'Проход в Архив',
+        target: 'archive', text: 'Ты переходишь в северный Архив.'
+      }
+    ]
+  },
+  archive: {
+    name: 'Северный Архив',
+    bg: '#101b1f',
+    accent: '#48a9a6',
+    hotspots: [
+      {
+        id: 'scroll2', x: 0.72, y: 0.35, color: '#e5b85c', label: 'Свиток II',
+        text: 'Фрагмент хроники гласит: «Второй — путеводный свет в небе, а третий — тот, что будит рассвет».'
+      },
+      {
+        id: 'backHall', x: 0.5, y: 0.82, color: '#7c6cf0', label: 'Назад в Зал теней',
+        target: 'hall', text: 'Ты возвращаешься в Зал теней.'
+      }
+    ]
+  }
+};
+
+let activeSpot = null;
+
+function updateHud() {
+  const count = Number(clues.scroll1) + Number(clues.scroll2);
+  cluesCountEl.textContent = count;
+  mysteryStatusEl.textContent = solved ? 'разгадана' : 'закрыта';
+  roomTitleEl.textContent = rooms[currentRoom].name;
+}
+
+function interactWithSpot(spot) {
+  if (spot.id === 'scroll1') {
+    clues.scroll1 = true;
+    msgEl.textContent = spot.text;
+  } else if (spot.id === 'scroll2') {
+    clues.scroll2 = true;
+    msgEl.textContent = spot.text;
+  } else if (spot.target) {
+    currentRoom = spot.target;
+    player.x = canvas.width * 0.5;
+    player.y = canvas.height * 0.55;
+    player.tx = player.x;
+    player.ty = player.y;
+    msgEl.textContent = spot.text;
+  } else if (spot.id === 'door') {
+    if (solved) {
+      msgEl.textContent = 'Врата распахнуты! За ними открывается путь к древнему святилищу — первая тайна мира разгадана.';
+    } else {
+      modal.style.display = 'flex';
+      puzzleHint.textContent = '';
+    }
+  }
+  updateHud();
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (modal.style.display === 'flex') return;
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+
+  const spots = rooms[currentRoom].hotspots;
+  for (const s of spots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    if (Math.hypot(px - sx, py - sy) < 42) {
+      if (Math.hypot(player.x - sx, player.y - sy) < 75) {
+        interactWithSpot(s);
+        return;
+      } else {
+        player.tx = sx;
+        player.ty = sy;
+        activeSpot = s;
+        msgEl.textContent = `Идёшь к объекту: ${s.label}...`;
+        return;
+      }
+    }
+  }
+
+  player.tx = px;
+  player.ty = py;
+  activeSpot = null;
+});
+
+document.querySelectorAll('.slot-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.idx);
+    code[idx] = (code[idx] + 1) % symbols.length;
+    btn.textContent = symbols[code[idx]];
   });
 });
 
+document.getElementById('closeModal').addEventListener('click', () => {
+  modal.style.display = 'none';
+});
+
+document.getElementById('checkCode').addEventListener('click', () => {
+  const chosen = code.map((i) => symbols[i]);
+  if (chosen.every((sym, i) => sym === secret[i])) {
+    solved = true;
+    modal.style.display = 'none';
+    msgEl.textContent = 'Щёлкнул древний механизм! Врата Архива открылись — тайна разгадана.';
+    updateHud();
+  } else {
+    puzzleHint.textContent = 'Символы тускло мигнули. Проверь подсказки в свитках.';
+  }
+});
+
 function loop() {
-  ctx.clearRect(0, 0, c.width, c.height);
-  // Радиус удара клинка
-  ctx.beginPath(); ctx.arc(p.x, p.y, 110, 0, Math.PI * 2);
-  ctx.strokeStyle = slash > 0 ? 'rgba(180, 70, 255, 0.8)' : 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = slash > 0 ? 6 : 2; ctx.stroke();
-  if (slash > 0) slash--;
+  const room = rooms[currentRoom];
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Лёгкая сетка пола
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 48) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 48) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // Точки интереса
+  for (const s of room.hotspots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    const isUnlockedDoor = s.id === 'door' && solved;
+    const color = isUnlockedDoor ? '#5bd68a' : s.color;
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, 22, 0, Math.PI * 2);
+    ctx.fillStyle = color + '33';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f2ead7';
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(s.label, sx, sy + 38);
+  }
+
+  // Движение героя
+  const dx = player.tx - player.x;
+  const dy = player.ty - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 2) {
+    player.x += (dx / dist) * Math.min(player.speed, dist);
+    player.y += (dy / dist) * Math.min(player.speed, dist);
+  } else if (activeSpot) {
+    const spotToOpen = activeSpot;
+    activeSpot = null;
+    interactWithSpot(spotToOpen);
+  }
 
   // Герой
-  ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-  ctx.fillStyle = '#c9a24d'; ctx.fill();
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fillStyle = '#f0c869';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#fff5d6';
+  ctx.stroke();
 
-  // Враги
-  enemies.forEach((en, i) => {
-    const ang = Math.atan2(p.y - en.y, p.x - en.x);
-    en.x += Math.cos(ang) * en.s; en.y += Math.sin(ang) * en.s;
-    ctx.beginPath(); ctx.arc(en.x, en.y, 14, 0, Math.PI * 2);
-    ctx.fillStyle = '#d93848'; ctx.fill();
-    if (Math.hypot(en.x - p.x, en.y - p.y) < p.r + 12) {
-      enemies.splice(i, 1); hp--;
-      document.getElementById('hp').textContent = hp;
-      if (hp <= 0) over = true;
-    }
-  });
-
-  if (over) {
-    ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('Тьма поглотила тебя. Нажми для рестарта', p.x, p.y);
-  } else requestAnimationFrame(loop);
+  requestAnimationFrame(loop);
 }
+
+updateHud();
 loop();
 </script>
 </body>
