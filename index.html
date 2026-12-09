@@ -15,7 +15,7 @@
     touch-action: none;
     user-select: none;
   }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
   #hud {
     position: fixed;
     top: 12px;
@@ -150,8 +150,49 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
+// Пиксель-арт героя 32x32 по твоей картинке
+// 0 - пусто, 1 - белый капюшон/плащ, 2 - кожа, 3 - борода (коричневый), 4 - желтый шарф, 5 - черный жилет, 6 - коричневые ботинки
+const HERO_SPRITE = [
+  "............111111..............",
+  "...........11111111.............",
+  "..........1111111111............",
+  "..........11111111111...........",
+  "..........111112222111..........",
+  "..........111122222211..........",
+  "..........11122222222...........",
+  "...........112222233............",
+  "...........112223333............",
+  "............114444..............",
+  "............114444..............",
+  ".............155551.............",
+  "...........1.155551.............",
+  "...........1.155551.............",
+  "..........11.155551.............",
+  ".........11..155551.............",
+  ".........1...155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  "..............1111..............",
+  "..............6666..............",
+  "..............66666.............",
+  "..............66666.............",
+  "..............66666............."
+];
+
+const colors = {
+  '1': '#ffffff', // Капюшон и плащ
+  '2': '#f0a35e', // Кожа
+  '3': '#8a5c32', // Борода
+  '4': '#fcd43d', // Шарф
+  '5': '#0d0d0d', // Костюм
+  '6': '#8f5625'  // Ботинки
+};
+
 const symbols = ['☀', '☾', '★', '⚔'];
-const secret = ['☾', '★', '☀']; // Луна, Звезда, Солнце
+const secret = ['☾', '★', '☀'];
 let code = [0, 0, 0];
 let solved = false;
 const clues = { scroll1: false, scroll2: false };
@@ -162,7 +203,9 @@ const player = {
   tx: canvas.width * 0.5,
   ty: canvas.height * 0.55,
   speed: 4.2,
-  r: 16
+  flip: false, // Направление взгляда
+  width: 52,
+  height: 58
 };
 
 let currentRoom = 'hall';
@@ -205,6 +248,24 @@ const rooms = {
 };
 
 let activeSpot = null;
+
+function drawHero(ctx, px, py, flip) {
+  const pixelSize = 2;
+  const startX = px - (16 * pixelSize);
+  const startY = py - (20 * pixelSize);
+
+  for (let r = 0; r < HERO_SPRITE.length; r++) {
+    const row = HERO_SPRITE[r];
+    for (let c = 0; c < row.length; c++) {
+      const char = row[c];
+      if (char !== '.') {
+        ctx.fillStyle = colors[char];
+        const colIdx = flip ? (31 - c) : c;
+        ctx.fillRect(startX + colIdx * pixelSize, startY + r * pixelSize, pixelSize, pixelSize);
+      }
+    }
+  }
+}
 
 function updateHud() {
   const count = Number(clues.scroll1) + Number(clues.scroll2);
@@ -296,8 +357,8 @@ function loop() {
   ctx.fillStyle = room.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Лёгкая сетка пола
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  // Сетка пола
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
   ctx.lineWidth = 1;
   for (let x = 0; x < canvas.width; x += 48) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
@@ -334,20 +395,17 @@ function loop() {
   if (dist > 2) {
     player.x += (dx / dist) * Math.min(player.speed, dist);
     player.y += (dy / dist) * Math.min(player.speed, dist);
+    if (Math.abs(dx) > 1) {
+      player.flip = dx < 0;
+    }
   } else if (activeSpot) {
     const spotToOpen = activeSpot;
     activeSpot = null;
     interactWithSpot(spotToOpen);
   }
 
-  // Герой
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
-  ctx.fillStyle = '#f0c869';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#fff5d6';
-  ctx.stroke();
+  // Отрисовка героя
+  drawHero(ctx, player.x, player.y, player.flip);
 
   requestAnimationFrame(loop);
 }
