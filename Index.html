@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Blade of Darkness</title>
+<style>
+  body { margin: 0; background: #0d0d12; color: #e0d8c3; font-family: sans-serif; overflow: hidden; touch-action: none; display: flex; flex-direction: column; align-items: center; }
+  canvas { display: block; background: radial-gradient(circle, #1c1a27 0%, #09090d 100%); }
+  #ui { position: absolute; top: 15px; font-size: 20px; font-weight: bold; pointer-events: none; text-shadow: 0 0 8px #000; }
+</style>
+</head>
+<body>
+<div id="ui">Очки: <span id="score">0</span> | HP: <span id="hp">3</span></div>
+<canvas id="game"></canvas>
+<script>
+const c = document.getElementById('game'), ctx = c.getContext('2d');
+c.width = window.innerWidth; c.height = window.innerHeight;
+let score = 0, hp = 3, slash = 0, enemies = [], over = false;
+const p = { x: c.width / 2, y: c.height / 2, r: 22 };
+
+function spawn() {
+  if (over) return;
+  const a = Math.random() * Math.PI * 2, d = Math.max(c.width, c.height) / 2 + 40;
+  enemies.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, s: 1.5 + score * 0.05 });
+}
+setInterval(spawn, 1100);
+
+c.addEventListener('pointerdown', e => {
+  if (over) { location.reload(); return; }
+  slash = 10;
+  enemies = enemies.filter(en => {
+    const dist = Math.hypot(en.x - p.x, en.y - p.y);
+    if (dist < 115) { score++; document.getElementById('score').textContent = score; return false; }
+    return true;
+  });
+});
+
+function loop() {
+  ctx.clearRect(0, 0, c.width, c.height);
+  // Радиус удара клинка
+  ctx.beginPath(); ctx.arc(p.x, p.y, 110, 0, Math.PI * 2);
+  ctx.strokeStyle = slash > 0 ? 'rgba(180, 70, 255, 0.8)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = slash > 0 ? 6 : 2; ctx.stroke();
+  if (slash > 0) slash--;
+
+  // Герой
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  ctx.fillStyle = '#c9a24d'; ctx.fill();
+
+  // Враги
+  enemies.forEach((en, i) => {
+    const ang = Math.atan2(p.y - en.y, p.x - en.x);
+    en.x += Math.cos(ang) * en.s; en.y += Math.sin(ang) * en.s;
+    ctx.beginPath(); ctx.arc(en.x, en.y, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#d93848'; ctx.fill();
+    if (Math.hypot(en.x - p.x, en.y - p.y) < p.r + 12) {
+      enemies.splice(i, 1); hp--;
+      document.getElementById('hp').textContent = hp;
+      if (hp <= 0) over = true;
+    }
+  });
+
+  if (over) {
+    ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Тьма поглотила тебя. Нажми для рестарта', p.x, p.y);
+  } else requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
