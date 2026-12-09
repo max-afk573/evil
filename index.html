@@ -230,6 +230,8 @@ const secret = ['☾', '★', '☀'];
 let code = [0, 0, 0];
 let solved = false;
 const clues = { scroll1: false, scroll2: false };
+let doorPromptBlocked = false;
+let lastAutoTriggeredId = null;
 
 const player = {
   x: canvas.width * 0.5,
@@ -250,12 +252,24 @@ const joy = {
   maxRadius: 36
 };
 
+function stopJoystickMove() {
+  joy.active = false;
+  joy.pointerId = null;
+  joy.dx = 0;
+  joy.dy = 0;
+  setKnob(0, 0);
+  player.tx = player.x;
+  player.ty = player.y;
+  player.moving = false;
+}
+
 function setKnob(dx, dy) {
   joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
 }
 
 joyZone.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
+  if (modal.style.display === 'flex') return;
   joy.active = true;
   joy.pointerId = e.pointerId;
   joyZone.setPointerCapture(e.pointerId);
@@ -287,13 +301,7 @@ joyZone.addEventListener('pointermove', (e) => {
 
 function releaseJoy(e) {
   if (!joy.active || (e && e.pointerId !== joy.pointerId)) return;
-  joy.active = false;
-  joy.pointerId = null;
-  joy.dx = 0;
-  joy.dy = 0;
-  setKnob(0, 0);
-  player.tx = player.x;
-  player.ty = player.y;
+  stopJoystickMove();
 }
 
 joyZone.addEventListener('pointerup', releaseJoy);
@@ -345,7 +353,6 @@ function drawHero(ctx, px, py, flip, moving, phase) {
   const startX = px - (16 * pixelSize) + strideX;
   const startY = py - (20 * pixelSize) + bob;
 
-  // Тень под ногами
   ctx.beginPath();
   ctx.ellipse(px, py + 34, moving ? 16 : 14, 5, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -357,11 +364,9 @@ function drawHero(ctx, px, py, flip, moving, phase) {
       const char = row[c];
       if (char !== '.') {
         let shiftX = 0;
-        // Лёгкое движение хвоста капюшона/плаща при ходьбе
         if (moving && char === '1' && c < 13 && r >= 11 && r <= 17) {
           shiftX = Math.cos(phase) * 1.5;
         }
-        // Шаг ног внизу
         let shiftY = 0;
         if (moving && char === '6') {
           shiftY = Math.sin(phase * 2) * 1.5;
@@ -386,14 +391,28 @@ function updateHud() {
   roomTitleEl.textContent = rooms[currentRoom].name;
 }
 
-function interactWithSpot(spot) {
+function openDoorModal() {
+  stopJoystickMove();
+  activeSpot = null;
+  modal.style.display = 'flex';
+  puzzleHint.textContent = '';
+}
+
+function interactWithSpot(spot, fromProximity = false) {
   if (spot.id === 'scroll1') {
-    clues.scroll1 = true;
-    msgEl.textContent = spot.text;
+    if (!clues.scroll1 || !fromProximity) {
+      clues.scroll1 = true;
+      msgEl.textContent = spot.text;
+    }
   } else if (spot.id === 'scroll2') {
-    clues.scroll2 = true;
-    msgEl.textContent = spot.text;
+    if (!clues.scroll2 || !fromProximity) {
+      clues.scroll2 = true;
+      msgEl.textContent = spot.text;
+    }
   } else if (spot.target) {
+    stopJoystickMove();
+    lastAutoTriggeredId = null;
+    doorPromptBlocked = false;
     currentRoom = spot.target;
     player.x = canvas.width * 0.5;
     player.y = canvas.height * 0.48;
@@ -403,9 +422,8 @@ function interactWithSpot(spot) {
   } else if (spot.id === 'door') {
     if (solved) {
       msgEl.textContent = 'Врата распахнуты! За ними открывается путь к древнему святилищу — первая тайна мира разгадана.';
-    } else {
-      modal.style.display = 'flex';
-      puzzleHint.textContent = '';
+    } else if (!fromProximity || !doorPromptBlocked) {
+      openDoorModal();
     }
   }
   updateHud();
@@ -423,7 +441,7 @@ canvas.addEventListener('pointerdown', (e) => {
     const sy = s.y * canvas.height;
     if (Math.hypot(px - sx, py - sy) < 44) {
       if (Math.hypot(player.x - sx, player.y - sy) < 82) {
-        interactWithSpot(s);
+        interactWithSpot(s, false);
         return;
       } else {
         player.tx = sx;
@@ -450,12 +468,14 @@ document.querySelectorAll('.slot-btn').forEach((btn) => {
 
 document.getElementById('closeModal').addEventListener('click', () => {
   modal.style.display = 'none';
+  doorPromptBlocked = true;
 });
 
 document.getElementById('checkCode').addEventListener('click', () => {
   const chosen = code.map((i) => symbols[i]);
   if (chosen.every((sym, i) => sym === secret[i])) {
     solved = true;
+    doorPromptBlocked = false;
     modal.style.display = 'none';
     msgEl.textContent = 'Щёлкнул древний механизм! Врата Архива открылись — тайна разгадана.';
     updateHud();
@@ -463,6 +483,47 @@ document.getElementById('checkCode').addEventListener('click', () => {
     puzzleHint.textContent = 'Символы тускло мигнули. Проверь подсказки в свитках.';
   }
 });
+
+function checkProximityTriggers() {
+  if (modal.style.display === 'flex') return;
+  const spots = rooms[currentRoom].hotspots;
+  let nearAny = false;
+
+  for (const s of spots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    const dist = Math.hypot(player.x - sx, player.y - sy);
+
+    if (s.id === 'door' && dist > 96) {
+      doorPromptBlocked = false;
+    }
+
+    if (dist < 58) {
+      nearAny = true;
+      if (s.id === 'door') {
+        if (!solved && !doorPromptBlocked && lastAutoTriggeredId !== 'door') {
+          lastAutoTriggeredId = 'door';
+          interactWithSpot(s, true);
+        }
+      } else if (s.id === 'scroll1' || s.id === 'scroll2') {
+        if (lastAutoTriggeredId !== s.id) {
+          lastAutoTriggeredId = s.id;
+          interactWithSpot(s, true);
+        }
+      } else if (s.target) {
+        if (lastAutoTriggeredId !== s.id) {
+          lastAutoTriggeredId = s.id;
+          interactWithSpot(s, true);
+          break;
+        }
+      }
+    }
+  }
+
+  if (!nearAny) {
+    lastAutoTriggeredId = null;
+  }
+}
 
 function loop() {
   const room = rooms[currentRoom];
@@ -503,33 +564,37 @@ function loop() {
 
   // Движение через джойстик или тап
   player.moving = false;
-  if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
-    const mag = Math.min(1, Math.hypot(joy.dx, joy.dy));
-    const nx = joy.dx / (Math.hypot(joy.dx, joy.dy) || 1);
-    const ny = joy.dy / (Math.hypot(joy.dx, joy.dy) || 1);
-    player.x = Math.max(28, Math.min(canvas.width - 28, player.x + nx * player.speed * mag));
-    player.y = Math.max(64, Math.min(canvas.height - 105, player.y + ny * player.speed * mag));
-    player.tx = player.x;
-    player.ty = player.y;
-    player.moving = true;
-    if (Math.abs(nx) > 0.12) {
-      player.flip = nx < 0;
-    }
-  } else {
-    const dx = player.tx - player.x;
-    const dy = player.ty - player.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 2) {
-      player.x += (dx / dist) * Math.min(player.speed, dist);
-      player.y += (dy / dist) * Math.min(player.speed, dist);
+  if (modal.style.display !== 'flex') {
+    if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
+      const mag = Math.min(1, Math.hypot(joy.dx, joy.dy));
+      const nx = joy.dx / (Math.hypot(joy.dx, joy.dy) || 1);
+      const ny = joy.dy / (Math.hypot(joy.dx, joy.dy) || 1);
+      player.x = Math.max(28, Math.min(canvas.width - 28, player.x + nx * player.speed * mag));
+      player.y = Math.max(64, Math.min(canvas.height - 105, player.y + ny * player.speed * mag));
+      player.tx = player.x;
+      player.ty = player.y;
       player.moving = true;
-      if (Math.abs(dx) > 1) {
-        player.flip = dx < 0;
+      if (Math.abs(nx) > 0.12) {
+        player.flip = nx < 0;
       }
-    } else if (activeSpot) {
-      const spotToOpen = activeSpot;
-      activeSpot = null;
-      interactWithSpot(spotToOpen);
+      checkProximityTriggers();
+    } else {
+      const dx = player.tx - player.x;
+      const dy = player.ty - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 2) {
+        player.x += (dx / dist) * Math.min(player.speed, dist);
+        player.y += (dy / dist) * Math.min(player.speed, dist);
+        player.moving = true;
+        if (Math.abs(dx) > 1) {
+          player.flip = dx < 0;
+        }
+        checkProximityTriggers();
+      } else if (activeSpot) {
+        const spotToOpen = activeSpot;
+        activeSpot = null;
+        interactWithSpot(spotToOpen, false);
+      }
     }
   }
 
