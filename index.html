@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Evil</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #040706;
+    color: #e6dfd5;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at center, rgba(0,0,0,0) 36%, rgba(3,8,6,0.72) 80%, rgba(0,0,0,0.95) 100%);
+    z-index: 1;
+  }
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .pill {
+    background: rgba(10, 16, 13, 0.88);
+    border: 1px solid rgba(185, 58, 72, 0.42);
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    letter-spacing: 0.2px;
+  }
+  .bars-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 175px;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .bar-label {
+    width: 58px;
+    color: #e6dfd5;
+    font-weight: 600;
+  }
+  .bar-track {
+    flex: 1;
+    height: 11px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .bar-fill-hp {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #9e1b2d, #e03e52);
+    transition: width 0.12s linear;
+  }
+  .bar-fill-stamina {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #1f7a8c, #48cae4);
+    transition: width 0.06s linear;
+  }
+  .bar-val {
+    width: 34px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  #msg {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    width: min(88vw, 560px);
+    background: rgba(10, 15, 12, 0.95);
+    border: 1px solid rgba(185, 58, 72, 0.5);
+    border-radius: 14px;
+    padding: 12px 16px;
+    font-size: 14px;
+    line-height: 1.42;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.78);
+    z-index: 4;
+  }
+  #joyZone {
+    position: fixed;
+    left: 24px;
+    bottom: 96px;
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    background: rgba(12, 20, 16, 0.72);
+    border: 2px solid rgba(196, 66, 80, 0.48);
+    z-index: 5;
+    touch-action: none;
+  }
+  #joyKnob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin-left: -26px;
+    margin-top: -26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #e86b78, #781d29);
+    border: 2px solid rgba(255, 210, 215, 0.65);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
+    transition: transform 0.04s linear;
+  }
+  #sprintBtn {
+    position: fixed;
+    right: 26px;
+    bottom: 108px;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background: rgba(18, 32, 28, 0.84);
+    border: 2px solid rgba(72, 202, 228, 0.65);
+    color: #e6f8fc;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+    z-index: 5;
+    touch-action: none;
+  }
+  #sprintBtn.active {
+    background: rgba(42, 125, 148, 0.92);
+    border-color: #90e0ef;
+    transform: scale(0.95);
+  }
+  #sprintBtn.exhausted {
+    opacity: 0.45;
+    border-color: rgba(185, 58, 72, 0.5);
+  }
+  #puzzleModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 5, 4, 0.86);
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+    padding: 16px;
+  }
+  .card {
+    width: min(94vw, 400px);
+    background: #101613;
+    border: 1px solid rgba(196, 66, 80, 0.55);
+    border-radius: 16px;
+    padding: 18px;
+    text-align: center;
+  }
+  .slots {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 14px 0;
+  }
+  .slot-btn {
+    width: 68px;
+    height: 68px;
+    font-size: 28px;
+    border-radius: 12px;
+    border: 1px solid rgba(196, 66, 80, 0.5);
+    background: #19221d;
+    color: #f5e6e8;
+  }
+  .row-btns {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .action-btn {
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    background: #b83242;
+    color: #fff;
+  }
+  .secondary-btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: transparent;
+    color: #ddd;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="vignette"></div>
+<div id="hud">
+  <div class="pill" id="roomTitle">EVIL · Мёртвый лес</div>
+  <div class="pill bars-box">
+    <div class="bar-row">
+      <span class="bar-label">HP</span>
+      <div class="bar-track"><div class="bar-fill-hp" id="hpBar"></div></div>
+      <span class="bar-val" id="hpVal">100</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-label">Энергия</span>
+      <div class="bar-track"><div class="bar-fill-stamina" id="staminaBar"></div></div>
+      <span class="bar-val" id="staminaVal">100</span>
+    </div>
+  </div>
+  <div class="pill">Улики: <span id="cluesCount">0</span>/2 · Выход: <span id="mysteryStatus">закрыт</span></div>
+</div>
+<canvas id="game"></canvas>
+
+<div id="joyZone">
+  <div id="joyKnob"></div>
+</div>
+
+<button id="sprintBtn" type="button">БЕГ</button>
+
+<div id="msg">EVIL: Ночной лес шепчет. Ищи записки, беги от Тьмы с кнопкой «БЕГ» и открой врата.</div>
+
+<div id="puzzleModal">
+  <div class="card">
+    <h3 style="margin:0 0 6px;">Кровавый замок врат</h3>
+    <div style="font-size:13px;color:#c7b8bc;">Выставь символы из записок, чтобы сорвать печать.</div>
+    <div class="slots">
+      <button class="slot-btn" data-idx="0">☀</button>
+      <button class="slot-btn" data-idx="1">☀</button>
+      <button class="slot-btn" data-idx="2">☀</button>
+    </div>
+    <div id="puzzleHint" style="font-size:13px;color:#eb7a88;min-height:18px;"></div>
+    <div class="row-btns">
+      <button class="action-btn" id="checkCode">Сорвать печать</button>
+      <button class="secondary-btn" id="closeModal">Отступить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const msgEl = document.getElementById('msg');
+const roomTitleEl = document.getElementById('roomTitle');
+const hpBarEl = document.getElementById('hpBar');
+const hpValEl = document.getElementById('hpVal');
+const staminaBarEl = document.getElementById('staminaBar');
+const staminaValEl = document.getElementById('staminaVal');
+const cluesCountEl = document.getElementById('cluesCount');
+const mysteryStatusEl = document.getElementById('mysteryStatus');
+const modal = document.getElementById('puzzleModal');
+const puzzleHint = document.getElementById('puzzleHint');
+const joyZone = document.getElementById('joyZone');
+const joyKnob = document.getElementById('joyKnob');
+const sprintBtn = document.getElementById('sprintBtn');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Пиксель-арт героя
+const HERO_SPRITE = [
+  "............111111..............",
+  "...........11111111.............",
+  "..........1111111111............",
+  "..........11111111111...........",
+  "..........111112222111..........",
+  "..........111122222211..........",
+  "..........11122222222...........",
+  "...........112222233............",
+  "...........112223333............",
+  "............114444..............",
+  "............114444..............",
+  ".............155551.............",
+  "...........1.155551.............",
+  "...........1.155551.............",
+  "..........11.155551.............",
+  ".........11..155551.............",
+  ".........1...155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  ".............155551.............",
+  "..............1111..............",
+  "..............6666..............",
+  "..............66666.............",
+  "..............66666.............",
+  "..............66666............."
+];
+
+const colors = {
+  '1': '#ffffff',
+  '2': '#f0a35e',
+  '3': '#8a5c32',
+  '4': '#fcd43d',
+  '5': '#0d0d0d',
+  '6': '#8f5625'
+};
+
+const symbols = ['☀', '☾', '★', '⚔'];
+const secret = ['☾', '★', '☀'];
+let code = [0, 0, 0];
+let solved = false;
+
+const MAX_HP = 100;
+const MAX_STAMINA = 100;
+const ENEMY_DAMAGE = 20;
+
+let hp = MAX_HP;
+let stamina = MAX_STAMINA;
+let sprintHeld = false;
+let sprintPointerId = null;
+let sprintExhausted = false;
+let invulnTimer = 0;
+let fogTime = 0;
+
+const clues = { note1: false, note2: false };
+let doorPromptBlocked = false;
+let lastAutoTriggeredId = null;
+
+// Генерация лесных деревьев и глаз в чаще
+const forestProps = {
+  backTrees: [],
+  midTrees: [],
+  eyes: []
+};
+
+function buildForest() {
+  forestProps.backTrees = [];
+  forestProps.midTrees = [];
+  forestProps.eyes = [];
+
+  const backCount = Math.max(12, Math.floor(canvas.width / 75));
+  for (let i = 0; i < backCount; i++) {
+    forestProps.backTrees.push({
+      x: ((i + 0.5) / backCount) * canvas.width + Math.sin(i * 5.1) * 18,
+      w: 22 + (i % 4) * 7,
+      h: canvas.height * (0.48 + (i % 3) * 0.08),
+      tiers: 4 + (i % 3)
+    });
+  }
+
+  const edgeTrees = [0.04, 0.12, 0.21, 0.79, 0.88, 0.96];
+  edgeTrees.forEach((ratio, idx) => {
+    forestProps.midTrees.push({
+      x: canvas.width * ratio,
+      trunkW: 16 + (idx % 2) * 6,
+      canopyR: 46 + (idx % 3) * 12,
+      lean: ratio < 0.5 ? 6 : -6
+    });
+  });
+
+  const eyeSpots = [
+    { x: 0.14, y: 0.22 },
+    { x: 0.86, y: 0.24 },
+    { x: 0.11, y: 0.64 },
+    { x: 0.89, y: 0.62 }
+  ];
+  eyeSpots.forEach((p, idx) => {
+    forestProps.eyes.push({
+      xRatio: p.x,
+      yRatio: p.y,
+      phase: idx * 1.7,
+      color: idx % 2 === 0 ? 'rgba(220, 75, 88, 0.68)' : 'rgba(155, 225, 165, 0.42)'
+    });
+  });
+}
+buildForest();
+window.addEventListener('resize', buildForest);
+
+const player = {
+  x: canvas.width * 0.5,
+  y: canvas.height * 0.5,
+  tx: canvas.width * 0.5,
+  ty: canvas.height * 0.5,
+  walkSpeed: 3.6,
+  sprintSpeed: 6.4,
+  flip: false,
+  moving: false,
+  sprinting: false,
+  walkPhase: 0
+};
+
+const stalker = {
+  x: canvas.width * 0.2,
+  y: canvas.height * 0.25,
+  pulse: 0
+};
+
+const joy = {
+  active: false,
+  pointerId: null,
+  dx: 0,
+  dy: 0,
+  maxRadius: 36
+};
+
+function stopJoystickMove() {
+  joy.active = false;
+  joy.pointerId = null;
+  joy.dx = 0;
+  joy.dy = 0;
+  setKnob(0, 0);
+  player.tx = player.x;
+  player.ty = player.y;
+  player.moving = false;
+  player.sprinting = false;
+}
+
+function setKnob(dx, dy) {
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+joyZone.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  if (modal.style.display === 'flex') return;
+  joy.active = true;
+  joy.pointerId = e.pointerId;
+  joyZone.setPointerCapture(e.pointerId);
+  activeSpot = null;
+  updateJoy(e);
+});
+
+function updateJoy(e) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let vx = e.clientX - cx;
+  let vy = e.clientY - cy;
+  const dist = Math.hypot(vx, vy);
+  if (dist > joy.maxRadius) {
+    vx = (vx / dist) * joy.maxRadius;
+    vy = (vy / dist) * joy.maxRadius;
+  }
+  joy.dx = vx / joy.maxRadius;
+  joy.dy = vy / joy.maxRadius;
+  setKnob(vx, vy);
+}
+
+joyZone.addEventListener('pointermove', (e) => {
+  if (!joy.active || e.pointerId !== joy.pointerId) return;
+  e.stopPropagation();
+  updateJoy(e);
+});
+
+function releaseJoy(e) {
+  if (!joy.active || (e && e.pointerId !== joy.pointerId)) return;
+  stopJoystickMove();
+}
+
+joyZone.addEventListener('pointerup', releaseJoy);
+joyZone.addEventListener('pointercancel', releaseJoy);
+
+sprintBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  if (modal.style.display === 'flex') return;
+  sprintHeld = true;
+  sprintPointerId = e.pointerId;
+  sprintBtn.setPointerCapture(e.pointerId);
+});
+
+function releaseSprint(e) {
+  if (!sprintHeld || (e && e.pointerId !== sprintPointerId)) return;
+  sprintHeld = false;
+  sprintPointerId = null;
+}
+
+sprintBtn.addEventListener('pointerup', releaseSprint);
+sprintBtn.addEventListener('pointercancel', releaseSprint);
+
+let currentRoom = 'woods';
+
+const rooms = {
+  woods: {
+    name: 'EVIL · Мёртвый лес',
+    skyTop: '#050b09',
+    groundTop: '#0c1712',
+    groundBottom: '#050907',
+    treeTint: '#09130f',
+    stalkerSpeed: 1.55,
+    hotspots: [
+      {
+        id: 'note1', x: 0.24, y: 0.36, color: '#d45363', label: 'Записка I',
+        text: 'На коре дерева вырезано: «Первой взывает ночная луна над чёрной водой».'
+      },
+      {
+        id: 'door', x: 0.78, y: 0.42, color: '#e03e52', label: 'Врата Чащи',
+        text: 'Окованные железом врата среди деревьев. Подойди ближе, чтобы попытаться сорвать печать.'
+      },
+      {
+        id: 'toClearing', x: 0.5, y: 0.78, color: '#58b89c', label: 'Тропа в Глубокий лес',
+        target: 'deepWoods', text: 'Ты углубляешься в Глубокий лес. Ветви смыкаются плотнее...'
+      }
+    ]
+  },
+  deepWoods: {
+    name: 'EVIL · Глубокий лес',
+    skyTop: '#07060d',
+    groundTop: '#120e18',
+    groundBottom: '#060509',
+    treeTint: '#0c0912',
+    stalkerSpeed: 1.95,
+    hotspots: [
+      {
+        id: 'note2', x: 0.72, y: 0.35, color: '#d45363', label: 'Записка II',
+        text: 'На клочке бумаги у пня: «Второй горит путеводная звезда, третьим — просыпается солнце».'
+      },
+      {
+        id: 'backWoods', x: 0.5, y: 0.78, color: '#58b89c', label: 'Назад в Мёртвый лес',
+        target: 'woods', text: 'Ты возвращаешься в Мёртвый лес.'
+      }
+    ]
+  }
+};
+
+let activeSpot = null;
+
+function drawForestBackground(ctx, room, time) {
+  // Небо и лесная почва
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.55);
+  skyGrad.addColorStop(0, room.skyTop);
+  skyGrad.addColorStop(1, '#0e1d17');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height * 0.55);
+
+  const groundGrad = ctx.createLinearGradient(0, canvas.height * 0.25, 0, canvas.height);
+  groundGrad.addColorStop(0, room.groundTop);
+  groundGrad.addColorStop(1, room.groundBottom);
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, canvas.height * 0.25, canvas.width, canvas.height * 0.75);
+
+  // Дальние ели
+  for (const t of forestProps.backTrees) {
+    ctx.fillStyle = room.treeTint;
+    const baseY = canvas.height * 0.56;
+    ctx.fillRect(t.x - t.w * 0.14, baseY - t.h * 0.45, t.w * 0.28, t.h * 0.45);
+    for (let i = 0; i < t.tiers; i++) {
+      const progress = i / t.tiers;
+      const tierY = baseY - t.h * (0.28 + progress * 0.65);
+      const tierW = t.w * (1.25 - progress * 0.75);
+      const tierH = t.h * 0.24;
+      ctx.beginPath();
+      ctx.moveTo(t.x, tierY - tierH);
+      ctx.lineTo(t.x - tierW, tierY);
+      ctx.lineTo(t.x + tierW, tierY);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Лёгкий ползущий туман
+  for (let i = 0; i < 4; i++) {
+    const mistY = canvas.height * (0.34 + i * 0.14);
+    const shift = Math.sin(time * 0.4 + i * 1.6) * 45;
+    const mistGrad = ctx.createLinearGradient(0, mistY - 26, 0, mistY + 26);
+    mistGrad.addColorStop(0, 'rgba(170, 205, 190, 0)');
+    mistGrad.addColorStop(0.5, 'rgba(170, 205, 190, 0.045)');
+    mistGrad.addColorStop(1, 'rgba(170, 205, 190, 0)');
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(shift - 60, mistY - 26, canvas.width + 120, 52);
+  }
+
+  // Тёмные стволы и кроны по краям
+  for (const mt of forestProps.midTrees) {
+    ctx.fillStyle = '#050807';
+    ctx.fillRect(mt.x - mt.trunkW * 0.5, 0, mt.trunkW, canvas.height);
+
+    // Корни у основания
+    ctx.beginPath();
+    ctx.moveTo(mt.x - mt.trunkW * 0.5, canvas.height * 0.88);
+    ctx.lineTo(mt.x - mt.trunkW * 1.7, canvas.height);
+    ctx.lineTo(mt.x + mt.trunkW * 1.7, canvas.height);
+    ctx.lineTo(mt.x + mt.trunkW * 0.5, canvas.height * 0.88);
+    ctx.closePath();
+    ctx.fill();
+
+    // Крона сверху
+    ctx.beginPath();
+    ctx.arc(mt.x + mt.lean, mt.canopyR * 0.45, mt.canopyR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Мерцающие глаза в чаще
+  for (const eye of forestProps.eyes) {
+    const blink = Math.sin(time * 1.5 + eye.phase);
+    if (blink > 0.35) {
+      const ex = canvas.width * eye.xRatio;
+      const ey = canvas.height * eye.yRatio;
+      ctx.fillStyle = eye.color;
+      ctx.fillRect(ex - 5, ey, 3, 2);
+      ctx.fillRect(ex + 3, ey, 3, 2);
+    }
+  }
+}
+
+function resetRun(reasonText) {
+  hp = MAX_HP;
+  stamina = MAX_STAMINA;
+  sprintExhausted = false;
+  clues.note1 = false;
+  clues.note2 = false;
+  solved = false;
+  code = [0, 0, 0];
+  document.querySelectorAll('.slot-btn').forEach((b) => { b.textContent = symbols[0]; });
+  currentRoom = 'woods';
+  player.x = canvas.width * 0.5;
+  player.y = canvas.height * 0.5;
+  player.tx = player.x;
+  player.ty = player.y;
+  stalker.x = canvas.width * 0.16;
+  stalker.y = canvas.height * 0.22;
+  invulnTimer = 60;
+  msgEl.textContent = reasonText;
+  updateHud();
+}
+
+function drawHero(ctx, px, py, flip, moving, sprinting, phase) {
+  const pixelSize = 2;
+  const bob = moving ? Math.abs(Math.sin(phase)) * (sprinting ? -5.5 : -4) : 0;
+  const strideX = moving ? Math.sin(phase) * (sprinting ? 3.2 : 2.5) : 0;
+  const startX = px - (16 * pixelSize) + strideX;
+  const startY = py - (20 * pixelSize) + bob;
+
+  ctx.beginPath();
+  ctx.ellipse(px, py + 34, moving ? 16 : 14, 5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fill();
+
+  for (let r = 0; r < HERO_SPRITE.length; r++) {
+    const row = HERO_SPRITE[r];
+    for (let c = 0; c < row.length; c++) {
+      const char = row[c];
+      if (char !== '.') {
+        let shiftX = 0;
+        if (moving && char === '1' && c < 13 && r >= 11 && r <= 17) {
+          shiftX = Math.cos(phase) * (sprinting ? 2.4 : 1.5);
+        }
+        let shiftY = 0;
+        if (moving && char === '6') {
+          shiftY = Math.sin(phase * 2) * (sprinting ? 2.2 : 1.5);
+        }
+        ctx.fillStyle = colors[char];
+        const colIdx = flip ? (31 - c) : c;
+        ctx.fillRect(
+          startX + colIdx * pixelSize + shiftX,
+          startY + r * pixelSize + shiftY,
+          pixelSize,
+          pixelSize
+        );
+      }
+    }
+  }
+}
+
+function drawStalker(ctx, sx, sy, pulse) {
+  const r = 20 + Math.sin(pulse) * 3;
+  const grad = ctx.createRadialGradient(sx, sy, 3, sx, sy, r + 14);
+  grad.addColorStop(0, 'rgba(195, 28, 52, 0.85)');
+  grad.addColorStop(0.55, 'rgba(42, 6, 14, 0.75)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.beginPath();
+  ctx.arc(sx, sy, r + 14, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(sx, sy, r * 0.65, 0, Math.PI * 2);
+  ctx.fillStyle = '#090306';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(225, 45, 70, 0.75)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ff3b54';
+  ctx.fillRect(sx - 6, sy - 3, 3, 3);
+  ctx.fillRect(sx + 3, sy - 3, 3, 3);
+}
+
+function updateHud() {
+  const count = Number(clues.note1) + Number(clues.note2);
+  const hpClamped = Math.max(0, Math.min(MAX_HP, Math.round(hp)));
+  const stamClamped = Math.max(0, Math.min(MAX_STAMINA, Math.round(stamina)));
+
+  hpValEl.textContent = hpClamped;
+  hpBarEl.style.width = `${(hpClamped / MAX_HP) * 100}%`;
+
+  staminaValEl.textContent = stamClamped;
+  staminaBarEl.style.width = `${(stamClamped / MAX_STAMINA) * 100}%`;
+
+  sprintBtn.classList.toggle('active', player.sprinting);
+  sprintBtn.classList.toggle('exhausted', sprintExhausted);
+
+  cluesCountEl.textContent = count;
+  mysteryStatusEl.textContent = solved ? 'открыт' : 'закрыт';
+  roomTitleEl.textContent = rooms[currentRoom].name;
+}
+
+function openDoorModal() {
+  stopJoystickMove();
+  sprintHeld = false;
+  sprintPointerId = null;
+  activeSpot = null;
+  modal.style.display = 'flex';
+  puzzleHint.textContent = '';
+}
+
+function interactWithSpot(spot, fromProximity = false) {
+  if (spot.id === 'note1') {
+    if (!clues.note1 || !fromProximity) {
+      clues.note1 = true;
+      msgEl.textContent = spot.text;
+    }
+  } else if (spot.id === 'note2') {
+    if (!clues.note2 || !fromProximity) {
+      clues.note2 = true;
+      msgEl.textContent = spot.text;
+    }
+  } else if (spot.target) {
+    stopJoystickMove();
+    lastAutoTriggeredId = null;
+    doorPromptBlocked = false;
+    currentRoom = spot.target;
+    player.x = canvas.width * 0.5;
+    player.y = canvas.height * 0.48;
+    player.tx = player.x;
+    player.ty = player.y;
+    stalker.x = canvas.width * 0.18;
+    stalker.y = canvas.height * 0.25;
+    msgEl.textContent = spot.text;
+  } else if (spot.id === 'door') {
+    if (solved) {
+      msgEl.textContent = 'Печать сорвана! Врата распахнуты — ты вырвался из кошмара EVIL.';
+    } else if (!fromProximity || !doorPromptBlocked) {
+      openDoorModal();
+    }
+  }
+  updateHud();
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (modal.style.display === 'flex' || joy.active) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+
+  const spots = rooms[currentRoom].hotspots;
+  for (const s of spots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    if (Math.hypot(px - sx, py - sy) < 44) {
+      if (Math.hypot(player.x - sx, player.y - sy) < 82) {
+        interactWithSpot(s, false);
+        return;
+      } else {
+        player.tx = sx;
+        player.ty = sy;
+        activeSpot = s;
+        msgEl.textContent = `Идёшь к объекту: ${s.label}...`;
+        return;
+      }
+    }
+  }
+
+  player.tx = px;
+  player.ty = py;
+  activeSpot = null;
+});
+
+document.querySelectorAll('.slot-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.idx);
+    code[idx] = (code[idx] + 1) % symbols.length;
+    btn.textContent = symbols[code[idx]];
+  });
+});
+
+document.getElementById('closeModal').addEventListener('click', () => {
+  modal.style.display = 'none';
+  doorPromptBlocked = true;
+});
+
+document.getElementById('checkCode').addEventListener('click', () => {
+  const chosen = code.map((i) => symbols[i]);
+  if (chosen.every((sym, i) => sym === secret[i])) {
+    solved = true;
+    doorPromptBlocked = false;
+    modal.style.display = 'none';
+    msgEl.textContent = 'Кровавый замок щёлкнул! Врата Чащи открыты — ты разгадал тайну EVIL.';
+    updateHud();
+  } else {
+    puzzleHint.textContent = 'Печать обожгла холодом. Сверься с записками в лесу.';
+  }
+});
+
+function checkProximityTriggers() {
+  if (modal.style.display === 'flex') return;
+  const spots = rooms[currentRoom].hotspots;
+  let nearAny = false;
+
+  for (const s of spots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    const dist = Math.hypot(player.x - sx, player.y - sy);
+
+    if (s.id === 'door' && dist > 96) {
+      doorPromptBlocked = false;
+    }
+
+    if (dist < 58) {
+      nearAny = true;
+      if (s.id === 'door') {
+        if (!solved && !doorPromptBlocked && lastAutoTriggeredId !== 'door') {
+          lastAutoTriggeredId = 'door';
+          interactWithSpot(s, true);
+        }
+      } else if (s.id === 'note1' || s.id === 'note2') {
+        if (lastAutoTriggeredId !== s.id) {
+          lastAutoTriggeredId = s.id;
+          interactWithSpot(s, true);
+        }
+      } else if (s.target) {
+        if (lastAutoTriggeredId !== s.id) {
+          lastAutoTriggeredId = s.id;
+          interactWithSpot(s, true);
+          break;
+        }
+      }
+    }
+  }
+
+  if (!nearAny) {
+    lastAutoTriggeredId = null;
+  }
+}
+
+function loop() {
+  fogTime += 0.025;
+  const room = rooms[currentRoom];
+  drawForestBackground(ctx, room, fogTime);
+
+  // Интерактивные точки
+  for (const s of room.hotspots) {
+    const sx = s.x * canvas.width;
+    const sy = s.y * canvas.height;
+    const isUnlockedDoor = s.id === 'door' && solved;
+    const color = isUnlockedDoor ? '#5bd68a' : s.color;
+    const isNear = Math.hypot(player.x - sx, player.y - sy) < 82;
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, isNear ? 26 : 22, 0, Math.PI * 2);
+    ctx.fillStyle = color + (isNear ? '55' : '30');
+    ctx.fill();
+    ctx.lineWidth = isNear ? 3 : 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ede3e5';
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(s.label, sx, sy + 38);
+  }
+
+  // Движение героя + расход/восстановление энергии
+  player.moving = false;
+  player.sprinting = false;
+
+  if (modal.style.display !== 'flex') {
+    const wantsSprint = sprintHeld && !sprintExhausted && stamina > 0.2;
+
+    if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
+      const mag = Math.min(1, Math.hypot(joy.dx, joy.dy));
+      const nx = joy.dx / (Math.hypot(joy.dx, joy.dy) || 1);
+      const ny = joy.dy / (Math.hypot(joy.dx, joy.dy) || 1);
+      player.moving = true;
+      player.sprinting = wantsSprint;
+      const moveSpeed = player.sprinting ? player.sprintSpeed : player.walkSpeed;
+
+      player.x = Math.max(36, Math.min(canvas.width - 36, player.x + nx * moveSpeed * mag));
+      player.y = Math.max(72, Math.min(canvas.height - 108, player.y + ny * moveSpeed * mag));
+      player.tx = player.x;
+      player.ty = player.y;
+      if (Math.abs(nx) > 0.12) {
+        player.flip = nx < 0;
+      }
+      checkProximityTriggers();
+    } else {
+      const dx = player.tx - player.x;
+      const dy = player.ty - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 2) {
+        player.moving = true;
+        player.sprinting = wantsSprint;
+        const moveSpeed = player.sprinting ? player.sprintSpeed : player.walkSpeed;
+        const step = Math.min(moveSpeed, dist);
+        player.x += (dx / dist) * step;
+        player.y += (dy / dist) * step;
+        if (Math.abs(dx) > 1) {
+          player.flip = dx < 0;
+        }
+        checkProximityTriggers();
+      } else if (activeSpot) {
+        const spotToOpen = activeSpot;
+        activeSpot = null;
+        interactWithSpot(spotToOpen, false);
+      }
+    }
+
+    if (player.moving && player.sprinting) {
+      stamina = Math.max(0, stamina - 0.58);
+      if (stamina <= 0) {
+        stamina = 0;
+        sprintExhausted = true;
+        player.sprinting = false;
+        msgEl.textContent = 'Энергия на нуле — переведи дух, прежде чем снова бежать.';
+      }
+    } else {
+      stamina = Math.min(MAX_STAMINA, stamina + 0.32);
+      if (sprintExhausted && stamina >= 25) {
+        sprintExhausted = false;
+      }
+    }
+  }
+
+  if (player.moving) {
+    player.walkPhase += player.sprinting ? 0.34 : 0.22;
+  } else {
+    player.walkPhase = 0;
+  }
+
+  // Преследование Тьмы (урон по 20 HP)
+  stalker.pulse += 0.08;
+  if (modal.style.display !== 'flex') {
+    const sdx = player.x - stalker.x;
+    const sdy = player.y - stalker.y;
+    const sdist = Math.hypot(sdx, sdy) || 1;
+    stalker.x += (sdx / sdist) * room.stalkerSpeed;
+    stalker.y += (sdy / sdist) * room.stalkerSpeed;
+
+    if (invulnTimer > 0) {
+      invulnTimer--;
+    } else if (sdist < 30) {
+      hp = Math.max(0, hp - ENEMY_DAMAGE);
+      invulnTimer = 75;
+      updateHud();
+      if (hp <= 0) {
+        resetRun('Тьма забрала последние 20 HP в лесу... Попытка начата заново.');
+      } else {
+        stalker.x = canvas.width * 0.14;
+        stalker.y = canvas.height * 0.2;
+        msgEl.textContent = `Тьма ударила на -20 HP! Осталось ${hp} HP — жми «БЕГ» и уходи в чащу!`;
+      }
+    }
+  }
+
+  updateHud();
+  drawStalker(ctx, stalker.x, stalker.y, stalker.pulse);
+  drawHero(ctx, player.x, player.y, player.flip, player.moving, player.sprinting, player.walkPhase);
+
+  requestAnimationFrame(loop);
+}
+
+updateHud();
+loop();
+</script>
+</body>
+</html>
