@@ -29,6 +29,7 @@
     left: 12px;
     right: 12px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
@@ -42,6 +43,48 @@
     border-radius: 10px;
     font-size: 13px;
     letter-spacing: 0.2px;
+  }
+  .bars-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 175px;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .bar-label {
+    width: 58px;
+    color: #e6dfd5;
+    font-weight: 600;
+  }
+  .bar-track {
+    flex: 1;
+    height: 11px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .bar-fill-hp {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #9e1b2d, #e03e52);
+    transition: width 0.12s linear;
+  }
+  .bar-fill-stamina {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #1f7a8c, #48cae4);
+    transition: width 0.06s linear;
+  }
+  .bar-val {
+    width: 34px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
   #msg {
     position: fixed;
@@ -84,6 +127,35 @@
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
     pointer-events: none;
     transition: transform 0.04s linear;
+  }
+  #sprintBtn {
+    position: fixed;
+    right: 26px;
+    bottom: 108px;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background: rgba(24, 34, 48, 0.82);
+    border: 2px solid rgba(72, 202, 228, 0.65);
+    color: #e6f8fc;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+    z-index: 5;
+    touch-action: none;
+  }
+  #sprintBtn.active {
+    background: rgba(42, 125, 148, 0.92);
+    border-color: #90e0ef;
+    transform: scale(0.95);
+  }
+  #sprintBtn.exhausted {
+    opacity: 0.45;
+    border-color: rgba(185, 58, 72, 0.5);
   }
   #puzzleModal {
     display: none;
@@ -147,7 +219,19 @@
 <div id="vignette"></div>
 <div id="hud">
   <div class="pill" id="roomTitle">EVIL · Тёмный коридор</div>
-  <div class="pill">Силы: <span id="hpCount">3</span> · Улики: <span id="cluesCount">0</span>/2 · Выход: <span id="mysteryStatus">закрыт</span></div>
+  <div class="pill bars-box">
+    <div class="bar-row">
+      <span class="bar-label">HP</span>
+      <div class="bar-track"><div class="bar-fill-hp" id="hpBar"></div></div>
+      <span class="bar-val" id="hpVal">100</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-label">Энергия</span>
+      <div class="bar-track"><div class="bar-fill-stamina" id="staminaBar"></div></div>
+      <span class="bar-val" id="staminaVal">100</span>
+    </div>
+  </div>
+  <div class="pill">Улики: <span id="cluesCount">0</span>/2 · Выход: <span id="mysteryStatus">закрыт</span></div>
 </div>
 <canvas id="game"></canvas>
 
@@ -155,7 +239,9 @@
   <div id="joyKnob"></div>
 </div>
 
-<div id="msg">EVIL: Не попадайся Тьме. Ищи записки, разгадай шифр врат и выберись из проклятого места.</div>
+<button id="sprintBtn" type="button">БЕГ</button>
+
+<div id="msg">EVIL: Зажми «БЕГ» для рывка от Тьмы. Враги бьют на 20 HP, а бег тратит энергию.</div>
 
 <div id="puzzleModal">
   <div class="card">
@@ -179,13 +265,17 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const msgEl = document.getElementById('msg');
 const roomTitleEl = document.getElementById('roomTitle');
-const hpCountEl = document.getElementById('hpCount');
+const hpBarEl = document.getElementById('hpBar');
+const hpValEl = document.getElementById('hpVal');
+const staminaBarEl = document.getElementById('staminaBar');
+const staminaValEl = document.getElementById('staminaVal');
 const cluesCountEl = document.getElementById('cluesCount');
 const mysteryStatusEl = document.getElementById('mysteryStatus');
 const modal = document.getElementById('puzzleModal');
 const puzzleHint = document.getElementById('puzzleHint');
 const joyZone = document.getElementById('joyZone');
 const joyKnob = document.getElementById('joyKnob');
+const sprintBtn = document.getElementById('sprintBtn');
 
 function resize() {
   canvas.width = window.innerWidth;
@@ -238,8 +328,18 @@ const symbols = ['☀', '☾', '★', '⚔'];
 const secret = ['☾', '★', '☀'];
 let code = [0, 0, 0];
 let solved = false;
-let hp = 3;
+
+const MAX_HP = 100;
+const MAX_STAMINA = 100;
+const ENEMY_DAMAGE = 20;
+
+let hp = MAX_HP;
+let stamina = MAX_STAMINA;
+let sprintHeld = false;
+let sprintPointerId = null;
+let sprintExhausted = false;
 let invulnTimer = 0;
+
 const clues = { note1: false, note2: false };
 let doorPromptBlocked = false;
 let lastAutoTriggeredId = null;
@@ -249,16 +349,17 @@ const player = {
   y: canvas.height * 0.5,
   tx: canvas.width * 0.5,
   ty: canvas.height * 0.5,
-  speed: 4.4,
+  walkSpeed: 3.6,
+  sprintSpeed: 6.4,
   flip: false,
   moving: false,
+  sprinting: false,
   walkPhase: 0
 };
 
 const stalker = {
   x: canvas.width * 0.2,
   y: canvas.height * 0.25,
-  speed: 1.55,
   pulse: 0
 };
 
@@ -279,6 +380,7 @@ function stopJoystickMove() {
   player.tx = player.x;
   player.ty = player.y;
   player.moving = false;
+  player.sprinting = false;
 }
 
 function setKnob(dx, dy) {
@@ -325,13 +427,30 @@ function releaseJoy(e) {
 joyZone.addEventListener('pointerup', releaseJoy);
 joyZone.addEventListener('pointercancel', releaseJoy);
 
+sprintBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  if (modal.style.display === 'flex') return;
+  sprintHeld = true;
+  sprintPointerId = e.pointerId;
+  sprintBtn.setPointerCapture(e.pointerId);
+});
+
+function releaseSprint(e) {
+  if (!sprintHeld || (e && e.pointerId !== sprintPointerId)) return;
+  sprintHeld = false;
+  sprintPointerId = null;
+}
+
+sprintBtn.addEventListener('pointerup', releaseSprint);
+sprintBtn.addEventListener('pointercancel', releaseSprint);
+
 let currentRoom = 'corridor';
 
 const rooms = {
   corridor: {
     name: 'EVIL · Тёмный коридор',
     bg: '#0c0910',
-    stalkerSpeed: 1.5,
+    stalkerSpeed: 1.55,
     hotspots: [
       {
         id: 'note1', x: 0.24, y: 0.35, color: '#d45363', label: 'Записка I',
@@ -367,7 +486,9 @@ const rooms = {
 let activeSpot = null;
 
 function resetRun(reasonText) {
-  hp = 3;
+  hp = MAX_HP;
+  stamina = MAX_STAMINA;
+  sprintExhausted = false;
   clues.note1 = false;
   clues.note2 = false;
   solved = false;
@@ -385,10 +506,10 @@ function resetRun(reasonText) {
   updateHud();
 }
 
-function drawHero(ctx, px, py, flip, moving, phase) {
+function drawHero(ctx, px, py, flip, moving, sprinting, phase) {
   const pixelSize = 2;
-  const bob = moving ? Math.abs(Math.sin(phase)) * -4 : 0;
-  const strideX = moving ? Math.sin(phase) * 2.5 : 0;
+  const bob = moving ? Math.abs(Math.sin(phase)) * (sprinting ? -5.5 : -4) : 0;
+  const strideX = moving ? Math.sin(phase) * (sprinting ? 3.2 : 2.5) : 0;
   const startX = px - (16 * pixelSize) + strideX;
   const startY = py - (20 * pixelSize) + bob;
 
@@ -404,11 +525,11 @@ function drawHero(ctx, px, py, flip, moving, phase) {
       if (char !== '.') {
         let shiftX = 0;
         if (moving && char === '1' && c < 13 && r >= 11 && r <= 17) {
-          shiftX = Math.cos(phase) * 1.5;
+          shiftX = Math.cos(phase) * (sprinting ? 2.4 : 1.5);
         }
         let shiftY = 0;
         if (moving && char === '6') {
-          shiftY = Math.sin(phase * 2) * 1.5;
+          shiftY = Math.sin(phase * 2) * (sprinting ? 2.2 : 1.5);
         }
         ctx.fillStyle = colors[char];
         const colIdx = flip ? (31 - c) : c;
@@ -442,7 +563,6 @@ function drawStalker(ctx, sx, sy, pulse) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Два жутких глаза в темноте
   ctx.fillStyle = '#ff3b54';
   ctx.fillRect(sx - 6, sy - 3, 3, 3);
   ctx.fillRect(sx + 3, sy - 3, 3, 3);
@@ -450,7 +570,18 @@ function drawStalker(ctx, sx, sy, pulse) {
 
 function updateHud() {
   const count = Number(clues.note1) + Number(clues.note2);
-  hpCountEl.textContent = hp;
+  const hpClamped = Math.max(0, Math.min(MAX_HP, Math.round(hp)));
+  const stamClamped = Math.max(0, Math.min(MAX_STAMINA, Math.round(stamina)));
+
+  hpValEl.textContent = hpClamped;
+  hpBarEl.style.width = `${(hpClamped / MAX_HP) * 100}%`;
+
+  staminaValEl.textContent = stamClamped;
+  staminaBarEl.style.width = `${(stamClamped / MAX_STAMINA) * 100}%`;
+
+  sprintBtn.classList.toggle('active', player.sprinting);
+  sprintBtn.classList.toggle('exhausted', sprintExhausted);
+
   cluesCountEl.textContent = count;
   mysteryStatusEl.textContent = solved ? 'открыт' : 'закрыт';
   roomTitleEl.textContent = rooms[currentRoom].name;
@@ -458,6 +589,8 @@ function updateHud() {
 
 function openDoorModal() {
   stopJoystickMove();
+  sprintHeld = false;
+  sprintPointerId = null;
   activeSpot = null;
   modal.style.display = 'flex';
   puzzleHint.textContent = '';
@@ -629,18 +762,25 @@ function loop() {
     ctx.fillText(s.label, sx, sy + 38);
   }
 
-  // Движение героя
+  // Движение героя + расход/восстановление энергии
   player.moving = false;
+  player.sprinting = false;
+
   if (modal.style.display !== 'flex') {
+    const wantsSprint = sprintHeld && !sprintExhausted && stamina > 0.2;
+
     if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
       const mag = Math.min(1, Math.hypot(joy.dx, joy.dy));
       const nx = joy.dx / (Math.hypot(joy.dx, joy.dy) || 1);
       const ny = joy.dy / (Math.hypot(joy.dx, joy.dy) || 1);
-      player.x = Math.max(28, Math.min(canvas.width - 28, player.x + nx * player.speed * mag));
-      player.y = Math.max(64, Math.min(canvas.height - 105, player.y + ny * player.speed * mag));
+      player.moving = true;
+      player.sprinting = wantsSprint;
+      const moveSpeed = player.sprinting ? player.sprintSpeed : player.walkSpeed;
+
+      player.x = Math.max(28, Math.min(canvas.width - 28, player.x + nx * moveSpeed * mag));
+      player.y = Math.max(64, Math.min(canvas.height - 105, player.y + ny * moveSpeed * mag));
       player.tx = player.x;
       player.ty = player.y;
-      player.moving = true;
       if (Math.abs(nx) > 0.12) {
         player.flip = nx < 0;
       }
@@ -650,9 +790,12 @@ function loop() {
       const dy = player.ty - player.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 2) {
-        player.x += (dx / dist) * Math.min(player.speed, dist);
-        player.y += (dy / dist) * Math.min(player.speed, dist);
         player.moving = true;
+        player.sprinting = wantsSprint;
+        const moveSpeed = player.sprinting ? player.sprintSpeed : player.walkSpeed;
+        const step = Math.min(moveSpeed, dist);
+        player.x += (dx / dist) * step;
+        player.y += (dy / dist) * step;
         if (Math.abs(dx) > 1) {
           player.flip = dx < 0;
         }
@@ -663,15 +806,30 @@ function loop() {
         interactWithSpot(spotToOpen, false);
       }
     }
+
+    if (player.moving && player.sprinting) {
+      stamina = Math.max(0, stamina - 0.58);
+      if (stamina <= 0) {
+        stamina = 0;
+        sprintExhausted = true;
+        player.sprinting = false;
+        msgEl.textContent = 'Энергия на нуле — переведи дух, прежде чем снова бежать.';
+      }
+    } else {
+      stamina = Math.min(MAX_STAMINA, stamina + 0.32);
+      if (sprintExhausted && stamina >= 25) {
+        sprintExhausted = false;
+      }
+    }
   }
 
   if (player.moving) {
-    player.walkPhase += 0.22;
+    player.walkPhase += player.sprinting ? 0.34 : 0.22;
   } else {
     player.walkPhase = 0;
   }
 
-  // Преследование Тьмы (когда не открыто модальное окно замка)
+  // Преследование Тьмы (урон по 20 HP)
   stalker.pulse += 0.08;
   if (modal.style.display !== 'flex') {
     const sdx = player.x - stalker.x;
@@ -683,21 +841,22 @@ function loop() {
     if (invulnTimer > 0) {
       invulnTimer--;
     } else if (sdist < 30) {
-      hp -= 1;
+      hp = Math.max(0, hp - ENEMY_DAMAGE);
       invulnTimer = 75;
       updateHud();
       if (hp <= 0) {
-        resetRun('Тьма поглотила тебя в EVIL... Попытка начата заново.');
+        resetRun('Тьма забрала последние 20 HP... Попытка начата заново.');
       } else {
         stalker.x = canvas.width * 0.14;
         stalker.y = canvas.height * 0.2;
-        msgEl.textContent = `Тьма коснулась тебя! Осталось сил: ${hp}. Беги и ищи разгадку!`;
+        msgEl.textContent = `Тьма ударила на -20 HP! Осталось ${hp} HP — беги с кнопкой «БЕГ»!`;
       }
     }
   }
 
+  updateHud();
   drawStalker(ctx, stalker.x, stalker.y, stalker.pulse);
-  drawHero(ctx, player.x, player.y, player.flip, player.moving, player.walkPhase);
+  drawHero(ctx, player.x, player.y, player.flip, player.moving, player.sprinting, player.walkPhase);
 
   requestAnimationFrame(loop);
 }
@@ -707,3 +866,4 @@ loop();
 </script>
 </body>
 </html>
+
